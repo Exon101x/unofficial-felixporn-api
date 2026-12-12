@@ -13,6 +13,16 @@ client ──► your server ──► felixporn page   (read player payload)
              └── 206 Partial Content, resumable, seekable
 ```
 
+## Docs
+
+| page | what it covers |
+|---|---|
+| [docs/API.md](docs/API.md) | every endpoint, auth and status codes |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | Docker, systemd, nginx, proxy, sizing |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | each error and how to fix it |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | setup, checks before a push, pull request rules |
+| [CHANGELOG.md](CHANGELOG.md) | release history |
+
 ## Why a proxy at all
 
 The player no longer carries usable links. Current markup calls
@@ -303,6 +313,7 @@ app/cache.py      TTL + LRU
 app/security.py   API keys, rate limit
 app/main.py       routes + byte pipe
 scripts/selftest.py, scripts/cli.py
+docs/API.md, docs/DEPLOY.md, docs/TROUBLESHOOTING.md
 Dockerfile, docker-compose.yml, felixdl.service, nginx.conf.example
 ```
 
