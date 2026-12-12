@@ -99,3 +99,46 @@ Same bytes, with `Content-Disposition: attachment` and the name
 ## `GET /healthz`
 
 No auth. Returns `{status, cache_entries, keys}`.
+
+## Client examples
+
+Python:
+
+```python
+import requests
+
+BASE, KEY = "http://localhost:8000", "YOUR_KEY"
+info = requests.get(f"{BASE}/api/resolve", params={"url": "spilt-milk"},
+                    headers={"X-API-Key": KEY}).json()
+
+best = info["qualities"][-1]
+with requests.get(best["stream_url"], headers={"X-API-Key": KEY}, stream=True) as r:
+    r.raise_for_status()
+    with open("out.mp4", "wb") as fh:
+        for chunk in r.iter_content(1 << 20):
+            fh.write(chunk)
+```
+
+Node:
+
+```js
+const BASE = "http://localhost:8000";
+const KEY = "YOUR_KEY";
+
+const info = await fetch(`${BASE}/api/resolve?url=spilt-milk`, {
+  headers: { "X-API-Key": KEY },
+}).then((r) => r.json());
+
+const res = await fetch(info.qualities.at(-1).stream_url, { headers: { "X-API-Key": KEY } });
+const buf = Buffer.from(await res.arrayBuffer());
+require("fs").writeFileSync("out.mp4", buf);
+```
+
+Command line:
+
+```bash
+export FELIX_API_URL=http://localhost:8000 FELIX_API_KEY=YOUR_KEY
+python scripts/cli.py resolve spilt-milk
+python scripts/cli.py search yoga
+python scripts/cli.py download spilt-milk -q 1080 -o spilt.mp4
+```
