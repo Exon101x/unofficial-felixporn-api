@@ -1,5 +1,8 @@
 # FelixPorn Downloader API
 
+[![ci](https://github.com/Exon101x/unofficial-felixporn-api/actions/workflows/ci.yml/badge.svg)](https://github.com/Exon101x/unofficial-felixporn-api/actions/workflows/ci.yml)
+![python](https://img.shields.io/badge/python-3.12-blue)
+
 A self-hosted API that turns a felixporn video page into stream and download links,
 and pipes the bytes through your server with full `Range` support.
 
