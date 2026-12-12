@@ -25,5 +25,10 @@ First public release.
 * `scripts/selftest.py`: 46 checks over crypto, resolve, the encrypted path, a
   Range round trip, stale-link recovery, batch and browse.
 * `scripts/cli.py`: `resolve`, `search`, `download`.
+* `scripts/ui.py`: a terminal UI template with banner, key/value block, table,
+  progress bar, spinner and message helpers. No extra package. Colour follows
+  `NO_COLOR` and `FORCE_COLOR`, and the box drawing falls back to ASCII.
+* CLI faces: card and quality table on `resolve`, table on `search`, live bar
+  with size and speed on `download`, and one clear line per error.
 * Docker, docker compose, systemd unit and nginx example.
 * GitHub Actions workflow: install requirements, compile `app` and `scripts`.
