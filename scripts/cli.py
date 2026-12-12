@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Colourful CLI for the FelixPorn Downloader API.
 
+    python scripts/cli.py                 # guided: link, quality, download
     python scripts/cli.py status
     python scripts/cli.py resolve https://www.felixporn.com/video/spilt-milk/
     python scripts/cli.py search "milf" --limit 10
@@ -21,9 +22,10 @@ from urllib.parse import urlparse
 import httpx
 
 try:  # works when run as `python scripts/cli.py`
+    import tui
     import ui
 except ImportError:  # pragma: no cover - imported as scripts.cli
-    from . import ui
+    from . import tui, ui
 
 API = os.environ.get("FELIX_API_URL", "http://127.0.0.1:8000").rstrip("/")
 KEY = os.environ.get("FELIX_API_KEY", "")
@@ -168,6 +170,31 @@ def pick_quality(info: dict, wanted: str | None) -> dict:
     return items[-1]
 
 
+def fetch_info(target: str) -> dict:
+    """Resolve one video. Raises on a bad target or a network fault."""
+    with client() as c:
+        r = c.get("/api/resolve", params={"url": target})
+        r.raise_for_status()
+        return r.json()
+
+
+def save_video(info: dict, quality: str, out: str, limit: int = 0) -> tuple[int, float]:
+    """Download one quality to `out`. Returns (bytes on disk, seconds)."""
+    pick = pick_quality(info, quality)
+    started = time.time()
+    with client() as c, c.stream("GET", path_of(pick["download_url"])) as resp:
+        resp.raise_for_status()
+        total = int(resp.headers.get("content-length") or 0)
+        with open(out, "wb") as fh, ui.progress(total=total, label="download") as p:
+            for chunk in resp.iter_bytes(256 * 1024):
+                fh.write(chunk)
+                p.update(len(chunk))
+                if limit and fh.tell() >= limit:
+                    ui.warn("stopped early: --limit reached, file is partial")
+                    break
+    return os.path.getsize(out), max(time.time() - started, 0.001)
+
+
 def cmd_download(args: argparse.Namespace) -> None:
     with ui.spinner("resolving video"), client() as c:
         r = c.get("/api/resolve", params={"url": args.target})
@@ -181,28 +208,20 @@ def cmd_download(args: argparse.Namespace) -> None:
     ui.note(f"  {pick['label']}p  ·  saving to {out}")
     print()
 
-    started = time.time()
     try:
-        with client() as c, c.stream("GET", path_of(pick["download_url"])) as resp:
-            resp.raise_for_status()
-            total = int(resp.headers.get("content-length") or 0)
-            with open(out, "wb") as fh, ui.progress(total=total, label="download") as p:
-                for chunk in resp.iter_bytes(256 * 1024):
-                    fh.write(chunk)
-                    p.update(len(chunk))
-                    if args.limit and fh.tell() >= args.limit:
-                        print()
-                        ui.warn("stopped early: --limit reached, file is partial")
-                        return
+        size, took = save_video(info, pick["label"], out, args.limit)
     except Exception as exc:  # network and disk errors get one clear line
         die(*explain(exc))
 
-    size = os.path.getsize(out)
-    took = max(time.time() - started, 0.001)
     print()
     ui.ok(f"saved {ui.paint(out, 'bold')}  {ui.paint(ui.human_size(size), 'cyan')}  "
           f"in {took:.1f}s  ({ui.human_size(size / took)}/s)")
     print()
+
+
+def cmd_guide(args: argparse.Namespace) -> None:
+    """Guided flow: paste a link, pick a quality, download."""
+    tui.wizard(fetch_info, save_video, explain, API)
 
 
 # --------------------------------------------------------------------------
@@ -216,7 +235,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--no-color", action="store_true", help="plain output")
     ap.add_argument("--url", dest="api", default=None, help="API base url")
-    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub = ap.add_subparsers(dest="cmd")
 
     def common(p: argparse.ArgumentParser) -> None:
         # global flags also work after the subcommand
@@ -224,6 +243,10 @@ def build_parser() -> argparse.ArgumentParser:
                        help="plain output")
         p.add_argument("--url", dest="api", default=argparse.SUPPRESS,
                        help="API base url")
+
+    p = sub.add_parser("guide", help="guided download: link, quality, file")
+    common(p)
+    p.set_defaults(func=cmd_guide)
 
     p = sub.add_parser("status", help="server health from /healthz")
     common(p)
@@ -261,10 +284,13 @@ def main(argv: list[str] | None = None) -> int:
     if getattr(args, "api", None):
         API = args.api.rstrip("/")
 
+    if args.cmd is None:
+        args.cmd = "guide"
+
     if not KEY and args.cmd != "status":
         ui.warn("FELIX_API_KEY is not set")
 
-    if args.cmd != "download" and not getattr(args, "json", False):
+    if args.cmd not in ("download", "guide") and not getattr(args, "json", False):
         ui.banner("FELIXPORN API", "cli", [f"api   {API}", "range-aware stream helpers"])
 
     try:
