@@ -29,7 +29,7 @@
 | **Batch and browse** | Up to `FELIX_MAX_BATCH` URLs at once, plus latest videos and search |
 | **Cache** | Links live about 6 hours, never past the CDN expiry; a dead link costs one re-resolve |
 | **Auth and limits** | Per-key API key auth and a per-minute rate limit |
-| **CLI** | `status`, `resolve`, `search`, `download`, with colours and a live progress bar |
+| **CLI** | Guided download (paste link, pick quality) plus `status`, `resolve`, `search`, `download` |
 | **UI template** | `scripts/ui.py`, a reusable terminal look with no extra package |
 | **Deploy** | Docker, docker compose, systemd and nginx examples |
 | **Tests** | `scripts/selftest.py`: 46 checks over crypto, resolve, Range and cache recovery |
@@ -68,7 +68,8 @@ curl -s -H "X-API-Key: $KEY" -H "Range: bytes=0-1048575" \
 ```
 
 > [!NOTE]
-> A small CLI ships with the repo. Run `python scripts/cli.py -h` for the options.
+> A small CLI ships with the repo. Run `python scripts/cli.py` with no command for a
+> guided download, or `python scripts/cli.py -h` for all options.
 
 ```bash
 export FELIX_API_URL=http://localhost:8000 FELIX_API_KEY=YOUR_KEY
