@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Small CLI for the API.
+"""Colourful CLI for the FelixPorn Downloader API.
 
     python scripts/cli.py resolve https://www.felixporn.com/video/spilt-milk/
-    python scripts/cli.py search "milf"
+    python scripts/cli.py search "milf" --limit 10
     python scripts/cli.py download spilt-milk -q 1080 -o spilt.mp4
 
 Reads FELIX_API_URL (default http://127.0.0.1:8000) and FELIX_API_KEY.
+The look and feel lives in scripts/ui.py; reuse it for other scripts.
 """
 from __future__ import annotations
 
@@ -13,8 +14,15 @@ import argparse
 import json
 import os
 import sys
+import time
+from urllib.parse import urlparse
 
 import httpx
+
+try:  # works when run as `python scripts/cli.py`
+    import ui
+except ImportError:  # pragma: no cover - imported as scripts.cli
+    from . import ui
 
 API = os.environ.get("FELIX_API_URL", "http://127.0.0.1:8000").rstrip("/")
 KEY = os.environ.get("FELIX_API_KEY", "")
@@ -22,93 +30,229 @@ KEY = os.environ.get("FELIX_API_KEY", "")
 
 def client() -> httpx.Client:
     headers = {"X-API-Key": KEY} if KEY else {}
-    return httpx.Client(base_url=API, headers=headers, timeout=httpx.Timeout(30, read=300))
+    return httpx.Client(base_url=API, headers=headers, timeout=httpx.Timeout(60, read=300))
 
 
+def path_of(url: str) -> str:
+    """Keep only the path, so links work for any host."""
+    parsed = urlparse(str(url))
+    return parsed.path or str(url)
+
+
+def die(message: str, hint: str = "") -> None:
+    ui.fail(message)
+    if hint:
+        ui.hint("try", hint)
+    raise SystemExit(1)
+
+
+def explain(exc: Exception) -> tuple[str, str]:
+    if isinstance(exc, httpx.HTTPStatusError):
+        code = exc.response.status_code
+        return {
+            401: ("API key refused", "export FELIX_API_KEY=YOUR_KEY"),
+            404: ("not found", "check the url or slug"),
+            429: ("rate limit hit", "wait a minute, or raise FELIX_RATE_LIMIT"),
+            502: ("upstream refused", "see docs/TROUBLESHOOTING.md"),
+        }.get(code, (f"HTTP {code}", ""))
+    if isinstance(exc, httpx.ConnectError):
+        return ("cannot reach the API", f"is it running on {API}?")
+    if isinstance(exc, httpx.TimeoutException):
+        return ("request timed out", "check the network or raise the timeout")
+    return (str(exc) or exc.__class__.__name__, "")
+
+
+def quality_rows(info: dict) -> list[list[str]]:
+    rows = []
+    items = info.get("qualities", [])
+    for i, q in enumerate(items):
+        best = "best" if i == len(items) - 1 else ""
+        rows.append([q["label"], best, path_of(q["download_url"])])
+    return rows
+
+
+# --------------------------------------------------------------------------
+# commands
+# --------------------------------------------------------------------------
 def cmd_resolve(args: argparse.Namespace) -> None:
-    with client() as c:
+    with ui.spinner("resolving video"), client() as c:
         r = c.get("/api/resolve", params={"url": args.target})
         r.raise_for_status()
         data = r.json()
+
     if args.json:
         print(json.dumps(data, indent=2, ensure_ascii=False))
         return
-    print(f"{data['title']}  (id {data['id']})")
+
+    print()
+    print("  " + ui.paint(data["title"], "bold"))
+    ui.note(f"  {data['slug']}  ·  id {data['id']}")
+    print()
+    meta = [("page", data.get("page_url", ""))]
     if data.get("categories"):
-        print("categories:", ", ".join(data["categories"][:8]))
-    print("page:", data["page_url"])
-    for q in data["qualities"]:
-        print(f"  {q['label']:>5}  stream={q['stream_url']}")
+        meta.append(("tags", ", ".join(data["categories"][:6])))
+    if data.get("resolved_at"):
+        meta.append(("resolved", time.strftime("%Y-%m-%d %H:%M",
+                                              time.localtime(data["resolved_at"]))))
+    ui.kv(meta)
+    print()
+    ui.table(["quality", "", "download path"], quality_rows(data),
+             aligns=["r", "l", "l"])
+    print()
+    best = data["qualities"][-1]["label"]
+    ui.hint("download", f"python scripts/cli.py download {data['slug']} -q {best}")
+    print()
 
 
 def cmd_search(args: argparse.Namespace) -> None:
-    with client() as c:
-        r = c.get("/api/browse", params={"page": args.page, "q": args.query})
+    params: dict[str, object] = {"page": args.page}
+    if args.query:
+        params["q"] = args.query
+
+    with ui.spinner("searching"), client() as c:
+        r = c.get("/api/browse", params=params)
         r.raise_for_status()
         data = r.json()
-    for it in data.get("items", []):
-        print(f"{it['slug']:<45} {it.get('badge') or '':<4} {it['title'][:60]}")
+
+    items = data.get("items", [])[: args.limit]
+    if not items:
+        ui.warn("no videos found")
+        return
+
+    what = f'"{args.query}"' if args.query else "latest"
+    print()
+    ui.table(
+        ["#", "slug", "4k", "title"],
+        [[str(i + 1), it["slug"], it.get("badge") or "", it.get("title", "")]
+         for i, it in enumerate(items)],
+        aligns=["r", "l", "c", "l"],
+        title=f"{what}  ·  page {data.get('page', args.page)}  ·  "
+              f"{data.get('count', len(items))} items",
+    )
+    print()
+    shown = len(items)
+    ui.note(f"  showing {shown} of {data.get('count', shown)}  ·  "
+            f"next page: --page {int(data.get('page', args.page)) + 1}")
+    print()
+
+
+def pick_quality(info: dict, wanted: str | None) -> dict:
+    items = info.get("qualities", [])
+    if not items:
+        die("this video has no qualities", "check the page in a browser")
+    if wanted:
+        for q in items:
+            if str(q["label"]) == str(wanted):
+                return q
+        labels = ", ".join(q["label"] for q in items)
+        die(f"quality {wanted} is not offered", f"available: {labels}")
+    return items[-1]
 
 
 def cmd_download(args: argparse.Namespace) -> None:
-    ident = args.target
-    with client() as c:
-        if not ident[0].isdigit():
-            r = c.get("/api/resolve", params={"url": ident})
-            r.raise_for_status()
-            info = r.json()
-            if args.quality:
-                pick = next((q for q in info["qualities"] if q["label"] == str(args.quality)), None)
-                if pick is None:
-                    labels = ", ".join(q["label"] for q in info["qualities"])
-                    raise SystemExit(f"quality {args.quality} is not offered; available: {labels}")
-            else:
-                pick = info["qualities"][-1]
-            ident = pick["stream_url"].rsplit("/", 1)[-1]
-        url = f"/api/download/{ident}"
-        with c.stream("GET", url) as resp:
+    with ui.spinner("resolving video"), client() as c:
+        r = c.get("/api/resolve", params={"url": args.target})
+        r.raise_for_status()
+        info = r.json()
+    pick = pick_quality(info, args.quality)
+    out = args.output or f"{info['slug']}-{pick['label']}.mp4"
+
+    print()
+    print("  " + ui.paint(info["title"], "bold"))
+    ui.note(f"  {pick['label']}p  ·  saving to {out}")
+    print()
+
+    started = time.time()
+    try:
+        with client() as c, c.stream("GET", path_of(pick["download_url"])) as resp:
             resp.raise_for_status()
-            out = args.output or ident
             total = int(resp.headers.get("content-length") or 0)
-            done = 0
-            last_pct = -1
-            with open(out, "wb") as fh:
+            with open(out, "wb") as fh, ui.progress(total=total, label="download") as p:
                 for chunk in resp.iter_bytes(256 * 1024):
                     fh.write(chunk)
-                    done += len(chunk)
-                    if total:
-                        pct = done * 100 // total
-                        if pct != last_pct:
-                            last_pct = pct
-                            print(f"\r{pct:3d}%  {done/1048576:.1f} MB", end="", flush=True)
-            print(f"\nsaved -> {out}")
+                    p.update(len(chunk))
+                    if args.limit and fh.tell() >= args.limit:
+                        print()
+                        ui.warn("stopped early: --limit reached, file is partial")
+                        return
+    except Exception as exc:  # network and disk errors get one clear line
+        die(*explain(exc))
+
+    size = os.path.getsize(out)
+    took = max(time.time() - started, 0.001)
+    print()
+    ui.ok(f"saved {ui.paint(out, 'bold')}  {ui.paint(ui.human_size(size), 'cyan')}  "
+          f"in {took:.1f}s  ({ui.human_size(size / took)}/s)")
+    print()
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description="FelixPorn Downloader API CLI")
+# --------------------------------------------------------------------------
+# entry point
+# --------------------------------------------------------------------------
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        prog="cli.py",
+        description="FelixPorn Downloader API client",
+        epilog="example:  python scripts/cli.py resolve spilt-milk",
+    )
+    ap.add_argument("--no-color", action="store_true", help="plain output")
+    ap.add_argument("--url", dest="api", default=None, help="API base url")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p = sub.add_parser("resolve", help="resolve a video to links")
-    p.add_argument("target")
-    p.add_argument("--json", action="store_true")
+    # --no-color also works after the subcommand
+    quiet = dict(default=argparse.SUPPRESS, action="store_true", help="plain output")
+
+    p = sub.add_parser("resolve", help="video to links")
+    p.add_argument("target", help="page url, slug or id")
+    p.add_argument("--json", action="store_true", help="raw JSON, safe to pipe")
+    p.add_argument("--no-color", **quiet)
     p.set_defaults(func=cmd_resolve)
 
-    p = sub.add_parser("search", help="latest / search")
+    p = sub.add_parser("search", help="latest videos or a search")
     p.add_argument("query", nargs="?", default=None)
     p.add_argument("--page", type=int, default=1)
+    p.add_argument("--limit", type=int, default=20, help="rows to show")
+    p.add_argument("--no-color", **quiet)
     p.set_defaults(func=cmd_search)
 
-    p = sub.add_parser("download", help="download through the proxy")
-    p.add_argument("target")
-    p.add_argument("-q", "--quality", default=None)
+    p = sub.add_parser("download", help="download one quality")
+    p.add_argument("target", help="page url, slug or id")
+    p.add_argument("-q", "--quality", default=None, help="480, 720, 1080, ...")
     p.add_argument("-o", "--output", default=None)
+    p.add_argument("--limit", type=int, default=0, help="stop after N bytes")
+    p.add_argument("--no-color", **quiet)
     p.set_defaults(func=cmd_download)
+    return ap
 
-    args = ap.parse_args()
+
+def main(argv: list[str] | None = None) -> int:
+    global API
+    ap = build_parser()
+    args = ap.parse_args(argv)
+    if getattr(args, "no_color", False):
+        ui.disable_color()
+    if args.api:
+        API = args.api.rstrip("/")
+
     if not KEY:
-        print("note: FELIX_API_KEY is not set", file=sys.stderr)
-    args.func(args)
+        ui.warn("FELIX_API_KEY is not set")
+
+    if args.cmd != "download" and not getattr(args, "json", False):
+        ui.banner("FELIXPORN API", "cli", [f"api   {API}", "range-aware stream helpers"])
+
+    try:
+        args.func(args)
+    except SystemExit:
+        raise
+    except Exception as exc:  # one clean line, no traceback for users
+        die(*explain(exc))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        print()
+        ui.warn("stopped")
+        raise SystemExit(130)
