@@ -2,6 +2,7 @@
 
 [![ci](https://github.com/Exon101x/unofficial-felixporn-api/actions/workflows/ci.yml/badge.svg)](https://github.com/Exon101x/unofficial-felixporn-api/actions/workflows/ci.yml)
 ![python](https://img.shields.io/badge/python-3.12-blue)
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 A self-hosted API that turns a felixporn video page into stream and download links,
 and pipes the bytes through your server with full `Range` support.
@@ -62,6 +63,10 @@ Auth: `X-API-Key`, `?key=`, or `Bearer`.
 * Cached links live about 6 hours, never past their own `expires`.
 * A dead link costs one re-resolve, not a `500`.
 * Failures: `401` key, `404` video, `429` rate limit, `502` upstream refused.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
 
 Settings, proxy warnings and sizing: [docs/DEPLOY.md](docs/DEPLOY.md). Self-test:
 `.venv/bin/python scripts/selftest.py`. CI compiles `app` and `scripts` on each push.
