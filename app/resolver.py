@@ -41,8 +41,7 @@ QUALITY_FIELDS = (
     ("video_alt_url2", "video_alt_url2_text"),
 )
 
-_FLASHVARS = re.compile(r"var\s+flashvars\s*=\s*\{(.*?)\};"
-, re.S)
+_FLASHVARS = re.compile(r"var\s+flashvars\s*=\s*\{(.*?)\};", re.S)
 _PAIR = re.compile(r"(\w+)\s*:\s*'((?:[^'\\]|\\.)*)'")
 _CANONICAL = re.compile(r'<link[^>]+rel="canonical"[^>]+href="([^"]+)"', re.I)
 _OG = re.compile(r'<meta[^>]+property="og:(title|image|description)"[^>]+content="([^"]*)"', re.I)
