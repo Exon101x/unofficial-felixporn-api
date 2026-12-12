@@ -52,5 +52,13 @@ Swagger UI: `http://<host>:8000/docs`.
 | `GET` | `/api/stream/<id>-<q>.mp4` | bytes, `Range` and `HEAD` |
 | `GET` | `/api/download/<id>-<q>.mp4` | bytes as an attachment |
 
-Auth: `X-API-Key`, `?key=`, or `Bearer`. Settings and behaviour:
-[docs/DEPLOY.md](docs/DEPLOY.md).
+Auth: `X-API-Key`, `?key=`, or `Bearer`.
+
+## Behaviour
+
+* Cached links live about 6 hours, never past their own `expires`.
+* A dead link costs one re-resolve, not a `500`.
+* Failures: `401` key, `404` video, `429` rate limit, `502` upstream refused.
+
+Settings, proxy warnings and sizing: [docs/DEPLOY.md](docs/DEPLOY.md). Self-test:
+`.venv/bin/python scripts/selftest.py`. CI compiles `app` and `scripts` on each push.
