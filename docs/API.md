@@ -1,6 +1,7 @@
 # API reference
 
-Base URL: your server, for example `http://localhost:8000`.
+Base URL: your server, for example `http://localhost:8000`. This page covers the
+HTTP endpoints only. For the terminal client, see [CLI.md](CLI.md).
 
 ## Auth
 
@@ -134,71 +135,4 @@ const buf = Buffer.from(await res.arrayBuffer());
 require("fs").writeFileSync("out.mp4", buf);
 ```
 
-Command line:
-
-```bash
-export FELIX_API_URL=http://localhost:8000 FELIX_API_KEY=YOUR_KEY
-python scripts/cli.py status
-python scripts/cli.py resolve spilt-milk
-python scripts/cli.py search yoga --limit 10
-python scripts/cli.py download spilt-milk -q 1080 -o spilt.mp4
-```
-
-`status` reads `/healthz` and needs no key:
-
-```text
-  api          http://127.0.0.1:3000
-  status       ok
-  cache        3 entries
-  keys         1
-```
-
-`resolve` shows a card and a quality table:
-
-```text
-╭────────────────────────────────────────────────────────────╮
-│ FELIXPORN API  cli                                         │
-│ api   http://127.0.0.1:3000                                │
-│ range-aware stream helpers                                 │
-╰────────────────────────────────────────────────────────────╯
-  › resolving video
-
-  Yoga Fuck With A View
-  yoga-fuck-with-a-view  ·  id 9242
-
-  page      https://www.felixporn.com/video/yoga-fuck-with-a-view/
-  tags      4K, Big Tits, Latina
-  resolved  2026-12-12 07:48
-
-╭─────────┬──────┬─────────────────────────────╮
-│ quality │      │ download path               │
-├─────────┼──────┼─────────────────────────────┤
-│     480 │      │ /api/download/9242-480.mp4  │
-│     720 │      │ /api/download/9242-720.mp4  │
-│    1080 │      │ /api/download/9242-1080.mp4 │
-│    1440 │      │ /api/download/9242-1440.mp4 │
-│    2160 │ best │ /api/download/9242-2160.mp4 │
-╰─────────┴──────┴─────────────────────────────╯
-```
-
-`download` shows one live line: a bar, the size and the speed. It picks the best
-quality when `-q` is missing.
-
-Flags: `--no-color` and `--url` work before or after the subcommand, `--json` on
-`resolve` gives raw output. `--limit N` on `download` stops after N bytes, which
-is handy for a quick test.
-
-The look lives in `scripts/ui.py`. It needs no extra package and has a banner,
-key/value block, table, progress bar, spinner and message helpers:
-
-```python
-import ui
-
-ui.banner("MY TOOL", "does one thing")
-ui.kv([("host", "127.0.0.1"), ("port", "8000")])
-ui.table(["name", "size"], [["a.mp4", "12 MB"]])
-ui.ok("done")
-```
-
-Colour is on only for a terminal. `NO_COLOR=1` turns it off, `FORCE_COLOR=1`
-turns it on. Box drawing falls back to ASCII when the terminal cannot show it.
+For a terminal client, see [CLI.md](CLI.md).
