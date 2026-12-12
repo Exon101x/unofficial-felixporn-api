@@ -39,3 +39,18 @@ cp .env.example .env
 docker compose up -d --build
 curl -s localhost:8000/healthz
 ```
+
+Swagger UI: `http://<host>:8000/docs`.
+
+## Endpoints
+
+| method | path | job |
+|---|---|---|
+| `GET` | `/api/resolve?url=` | page, slug or id to links |
+| `POST` | `/api/resolve/batch` | up to `FELIX_MAX_BATCH` URLs |
+| `GET` | `/api/browse?page=&q=` | latest videos or a search |
+| `GET` | `/api/stream/<id>-<q>.mp4` | bytes, `Range` and `HEAD` |
+| `GET` | `/api/download/<id>-<q>.mp4` | bytes as an attachment |
+
+Auth: `X-API-Key`, `?key=`, or `Bearer`. Settings and behaviour:
+[docs/DEPLOY.md](docs/DEPLOY.md).
