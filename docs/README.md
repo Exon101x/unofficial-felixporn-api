@@ -1,0 +1,33 @@
+# Documentation
+
+Start here, then open the page you need.
+
+| page | what it covers | read it when |
+|---|---|---|
+| [CAUTION.md](CAUTION.md) | lawful use, adults only, site rules, keys, proxies | before the first run |
+| [API.md](API.md) | endpoints, auth, status codes, response fields | you call the API |
+| [DEPLOY.md](DEPLOY.md) | Docker, systemd, nginx, outbound proxy, sizing | you put it on a server |
+| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | each error message and its fix | something returns an error |
+
+Also at the repo root:
+
+| file | what it covers |
+|---|---|
+| [README.md](../README.md) | what the project does, quick start, settings, proxy warnings |
+| [CONTRIBUTING.md](../CONTRIBUTING.md) | setup, checks before a push, pull request rules |
+| [CHANGELOG.md](../CHANGELOG.md) | release history |
+
+## Where to begin
+
+1. Read [CAUTION.md](CAUTION.md).
+2. Follow the quick start in the [README](../README.md).
+3. Call one video with [API.md](API.md) to see the JSON.
+4. Put it on a server with [DEPLOY.md](DEPLOY.md).
+5. If a call fails, open [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+
+## Checks
+
+```bash
+python -m compileall -q app scripts     # syntax, same as CI
+.venv/bin/python scripts/selftest.py    # full flow against the live site
+```
