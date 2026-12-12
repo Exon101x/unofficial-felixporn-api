@@ -1,0 +1,101 @@
+# API reference
+
+Base URL: your server, for example `http://localhost:8000`.
+
+## Auth
+
+Every endpoint except `/`, `/healthz` and `/docs` needs a key. Send it one of three ways:
+
+| way | example |
+|---|---|
+| header (preferred) | `X-API-Key: YOUR_KEY` |
+| query string | `?key=YOUR_KEY` or `?api_key=YOUR_KEY` |
+| bearer | `Authorization: Bearer YOUR_KEY` |
+
+Missing or wrong key gives `401`.
+
+## Errors
+
+All errors look like `{"detail": "..."}`.
+
+| code | meaning |
+|---|---|
+| `400` | bad identifier or body, for example `/api/stream/notanid.mp4` |
+| `401` | missing or wrong API key |
+| `404` | no such video, or the quality is not offered |
+| `429` | metadata rate limit hit (default 120 per key per minute) |
+| `502` | upstream refused: blocked IP, dead link, proxy error, changed markup |
+
+## `GET /api/resolve`
+
+Turn a page, slug or numeric id into links.
+
+| param | required | meaning |
+|---|---|---|
+| `url` | yes | page URL, `/video/<slug>/`, a slug, or a numeric id |
+
+```bash
+curl -s -H "X-API-Key: $KEY" \
+  "http://localhost:8000/api/resolve?url=https://www.felixporn.com/video/spilt-milk/"
+```
+
+Response fields:
+
+| field | meaning |
+|---|---|
+| `id`, `slug`, `title`, `page_url` | video identity |
+| `thumbnail`, `description`, `categories`, `tags` | metadata, may be empty |
+| `resolved_at` | unix time of the resolve |
+| `qualities[]` | one entry per quality, best last |
+| `qualities[].label` and `height` | for example `1080` / `1080` |
+| `qualities[].stream_url` | bytes through this server, Range supported |
+| `qualities[].download_url` | same bytes as an attachment |
+| `qualities[].direct` | the raw CDN link, tied to the resolving IP |
+| `qualities[].direct_expires_at` | unix time when the direct link dies |
+
+Links are cached. A second call for the same video is fast and does not touch the site.
+
+## `POST /api/resolve/batch`
+
+```bash
+curl -s -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"urls":["spilt-milk","5947"]}' \
+  http://localhost:8000/api/resolve/batch
+```
+
+One entry per URL: `{url, ok: true, ...}` or `{url, ok: false, error}`. The list is cut
+to `FELIX_MAX_BATCH` (20 by default) and up to 5 resolve at the same time.
+
+## `GET /api/browse`
+
+| param | default | meaning |
+|---|---|---|
+| `page` | `1` | 1 to 50 |
+| `q` | none | search term; words are joined with `-` |
+
+Returns `{ok, page, query, count, items[]}`. Each item has `slug`, `title`, `page_url`,
+`thumbnail` and `badge`.
+
+## `GET /api/stream/<id>-<quality>.mp4`
+
+Pipe the bytes. `Range` and `HEAD` work, so players can seek and downloads can resume.
+
+```bash
+curl -s -H "X-API-Key: $KEY" -H "Range: bytes=0-1048575" \
+  -o head.bin http://localhost:8000/api/stream/5947-720.mp4
+# HTTP/1.1 206 Partial Content
+# content-range: bytes 0-1048575/491382770
+```
+
+* Leave out the quality (`/api/stream/5947.mp4`) and you get the best one.
+* Override with `?quality=1080`.
+* The identifier must be `<digits>` or `<digits>-<144..2160>`.
+
+## `GET /api/download/<id>-<quality>.mp4`
+
+Same bytes, with `Content-Disposition: attachment` and the name
+`<Title>-<id>-<quality>.mp4`.
+
+## `GET /healthz`
+
+No auth. Returns `{status, cache_entries, keys}`.
