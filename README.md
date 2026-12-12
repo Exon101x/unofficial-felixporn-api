@@ -19,6 +19,19 @@ and pipes the bytes through your server with full `Range` support.
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, checks, pull requests |
 | [CHANGELOG.md](CHANGELOG.md) | release history |
 
+## How it works
+
+```
+client --> your server --> felixporn page  (player payload)
+              |
+              +--> api.ok.ru  (MP4 links, cached)
+              +--> okcdn.ru   (bytes, Range)
+```
+
+The page carries no usable link. The service decrypts the payload, asks `api.ok.ru`
+for the real MP4 links, caches them about 6 hours, and pipes the bytes. The ok.ru
+links carry a `srcIp=` stamp, so use a sticky session, never `-rotate`.
+
 ## Quick start
 
 ```bash
