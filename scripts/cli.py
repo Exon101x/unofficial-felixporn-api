@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Colourful CLI for the FelixPorn Downloader API.
 
+    python scripts/cli.py status
     python scripts/cli.py resolve https://www.felixporn.com/video/spilt-milk/
     python scripts/cli.py search "milf" --limit 10
     python scripts/cli.py download spilt-milk -q 1080 -o spilt.mp4
@@ -74,6 +75,24 @@ def quality_rows(info: dict) -> list[list[str]]:
 # --------------------------------------------------------------------------
 # commands
 # --------------------------------------------------------------------------
+def cmd_status(args: argparse.Namespace) -> None:
+    with ui.spinner("checking server"), client() as c:
+        r = c.get("/healthz")
+        r.raise_for_status()
+        data = r.json()
+
+    state = str(data.get("status", "unknown"))
+    shown = ui.paint(state, "green") if state == "ok" else ui.paint(state, "yellow")
+    print()
+    ui.kv([
+        ("api", API),
+        ("status", shown),
+        ("cache", f"{data.get('cache_entries', 0)} entries"),
+        ("keys", f"{data.get('keys', 0)}"),
+    ])
+    print()
+
+
 def cmd_resolve(args: argparse.Namespace) -> None:
     with ui.spinner("resolving video"), client() as c:
         r = c.get("/api/resolve", params={"url": args.target})
@@ -199,20 +218,28 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--url", dest="api", default=None, help="API base url")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    # --no-color also works after the subcommand
-    quiet = dict(default=argparse.SUPPRESS, action="store_true", help="plain output")
+    def common(p: argparse.ArgumentParser) -> None:
+        # global flags also work after the subcommand
+        p.add_argument("--no-color", action="store_true", default=argparse.SUPPRESS,
+                       help="plain output")
+        p.add_argument("--url", dest="api", default=argparse.SUPPRESS,
+                       help="API base url")
+
+    p = sub.add_parser("status", help="server health from /healthz")
+    common(p)
+    p.set_defaults(func=cmd_status)
 
     p = sub.add_parser("resolve", help="video to links")
     p.add_argument("target", help="page url, slug or id")
     p.add_argument("--json", action="store_true", help="raw JSON, safe to pipe")
-    p.add_argument("--no-color", **quiet)
+    common(p)
     p.set_defaults(func=cmd_resolve)
 
     p = sub.add_parser("search", help="latest videos or a search")
     p.add_argument("query", nargs="?", default=None)
     p.add_argument("--page", type=int, default=1)
     p.add_argument("--limit", type=int, default=20, help="rows to show")
-    p.add_argument("--no-color", **quiet)
+    common(p)
     p.set_defaults(func=cmd_search)
 
     p = sub.add_parser("download", help="download one quality")
@@ -220,7 +247,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-q", "--quality", default=None, help="480, 720, 1080, ...")
     p.add_argument("-o", "--output", default=None)
     p.add_argument("--limit", type=int, default=0, help="stop after N bytes")
-    p.add_argument("--no-color", **quiet)
+    common(p)
     p.set_defaults(func=cmd_download)
     return ap
 
@@ -231,10 +258,10 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if getattr(args, "no_color", False):
         ui.disable_color()
-    if args.api:
+    if getattr(args, "api", None):
         API = args.api.rstrip("/")
 
-    if not KEY:
+    if not KEY and args.cmd != "status":
         ui.warn("FELIX_API_KEY is not set")
 
     if args.cmd != "download" and not getattr(args, "json", False):
