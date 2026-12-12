@@ -1,30 +1,104 @@
-# FelixPorn Downloader API
+<h1 align="center">FelixPorn API</h1>
+<p align="center"><em>A self-hosted API that resolves felixporn.com videos into stream and download links</em></p>
 
-[![ci](https://github.com/Exon101x/unofficial-felixporn-api/actions/workflows/ci.yml/badge.svg)](https://github.com/Exon101x/unofficial-felixporn-api/actions/workflows/ci.yml)
-![python](https://img.shields.io/badge/python-3.12-blue)
-[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+<div align="center">
+    <a href="https://github.com/Exon101x/unofficial-felixporn-api/actions/workflows/ci.yml"><img src="https://github.com/Exon101x/unofficial-felixporn-api/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <img src="https://img.shields.io/badge/python-3.12-blue" alt="Python 3.12">
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT licence"></a>
+</div>
 
-A self-hosted API that turns a felixporn video page into stream and download links,
-and pipes the bytes through your server with full `Range` support.
+---
 
-> **Caution.** The site serves adult material. Use this only where it is lawful for
-> you, and never for private or non-consensual content. Not affiliated with the site.
-> No warranty. Read [docs/CAUTION.md](docs/CAUTION.md) first.
+# Disclaimer
 
-## Docs
+> [!IMPORTANT]
+> This is an unofficial and unaffiliated project. The site serves adult material.
+> Use it only where that is lawful for you, and never for private or non-consensual
+> content. Read [docs/CAUTION.md](docs/CAUTION.md) before you download or share
+> anything. No warranty is given.
 
-| page | what it covers |
+---
+
+# Features
+
+| Category | Details |
 |---|---|
-| [docs/README.md](docs/README.md) | the index and the reading order |
-| [docs/CAUTION.md](docs/CAUTION.md) | lawful use, site rules, keys, proxies |
-| [docs/API.md](docs/API.md) | endpoints, auth, errors, client examples |
-| [docs/DEPLOY.md](docs/DEPLOY.md) | Docker, systemd, nginx, settings, proxy |
-| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | each error and its fix |
-| [scripts/cli.py](scripts/cli.py) | terminal client: `status`, `resolve`, `search`, `download` |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | setup, checks, pull requests |
-| [CHANGELOG.md](CHANGELOG.md) | release history |
+| **Resolve** | A page URL, a slug or a numeric id becomes stream and download links |
+| **Qualities** | 480p to 2160p, best last, straight from the ok.ru mirror |
+| **Byte pipe** | `Range` and `HEAD` work, so players seek and downloads resume |
+| **Batch and browse** | Up to `FELIX_MAX_BATCH` URLs at once, plus latest videos and search |
+| **Cache** | Links live about 6 hours, never past the CDN expiry; a dead link costs one re-resolve |
+| **Auth and limits** | Per-key API key auth and a per-minute rate limit |
+| **CLI** | `status`, `resolve`, `search`, `download`, with colours and a live progress bar |
+| **UI template** | `scripts/ui.py`, a reusable terminal look with no extra package |
+| **Deploy** | Docker, docker compose, systemd and nginx examples |
+| **Tests** | `scripts/selftest.py`: 46 checks over crypto, resolve, Range and cache recovery |
 
-## How it works
+---
+
+# Installation
+
+```bash
+git clone https://github.com/Exon101x/unofficial-felixporn-api
+cd unofficial-felixporn-api
+cp .env.example .env
+docker compose up -d --build
+curl -s localhost:8000/healthz
+```
+
+Swagger UI: `http://<host>:8000/docs`. Settings and reverse proxy notes:
+[docs/DEPLOY.md](docs/DEPLOY.md).
+
+---
+
+# Quickstart
+
+Resolve a video:
+
+```bash
+curl -s -H "X-API-Key: $KEY" \
+  "http://localhost:8000/api/resolve?url=spilt-milk"
+```
+
+Pipe the bytes, here the first 1 MB:
+
+```bash
+curl -s -H "X-API-Key: $KEY" -H "Range: bytes=0-1048575" \
+  -o head.bin "http://localhost:8000/api/stream/5947-720.mp4"
+```
+
+> [!NOTE]
+> A small CLI ships with the repo. Run `python scripts/cli.py -h` for the options.
+
+```bash
+export FELIX_API_URL=http://localhost:8000 FELIX_API_KEY=YOUR_KEY
+python scripts/cli.py status
+python scripts/cli.py resolve spilt-milk
+python scripts/cli.py download spilt-milk -q 1080 -o spilt.mp4
+```
+
+`status` reads `/healthz` and needs no key. `download` picks the best quality when
+`-q` is missing and shows a live bar with size and speed.
+
+---
+
+# Endpoints
+
+| Method | Path | Job |
+|---|---|---|
+| `GET` | `/api/resolve?url=` | page, slug or id to links |
+| `POST` | `/api/resolve/batch` | up to `FELIX_MAX_BATCH` URLs |
+| `GET` | `/api/browse?page=&q=` | latest videos or a search |
+| `GET` | `/api/stream/<id>-<q>.mp4` | bytes, `Range` and `HEAD` |
+| `GET` | `/api/download/<id>-<q>.mp4` | bytes as an attachment |
+| `GET` | `/healthz` | status, cache entries, key count |
+
+Auth: `X-API-Key`, `?key=`, or `Authorization: Bearer`. Full reference and client
+examples: [docs/API.md](docs/API.md).
+
+---
+
+# How it works
 
 ```
 client --> your server --> felixporn page  (player payload)
@@ -37,37 +111,45 @@ The page carries no usable link. The service decrypts the payload, asks `api.ok.
 for the real MP4 links, caches them about 6 hours, and pipes the bytes. The ok.ru
 links carry a `srcIp=` stamp, so use a sticky session, never `-rotate`.
 
-## Quick start
+---
 
-```bash
-cp .env.example .env
-docker compose up -d --build
-curl -s localhost:8000/healthz
-```
+# Docs
 
-Swagger UI: `http://<host>:8000/docs`.
+| Page | What it covers |
+|---|---|
+| [docs/README.md](docs/README.md) | the index and the reading order |
+| [docs/CAUTION.md](docs/CAUTION.md) | lawful use, site rules, keys, proxies |
+| [docs/API.md](docs/API.md) | endpoints, auth, errors, client examples |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | Docker, systemd, nginx, settings, proxy |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | each error and its fix |
+| [scripts/cli.py](scripts/cli.py) | terminal client: `status`, `resolve`, `search`, `download` |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | setup, checks, pull requests |
+| [CHANGELOG.md](CHANGELOG.md) | release history |
 
-## Endpoints
+---
 
-| method | path | job |
-|---|---|---|
-| `GET` | `/api/resolve?url=` | page, slug or id to links |
-| `POST` | `/api/resolve/batch` | up to `FELIX_MAX_BATCH` URLs |
-| `GET` | `/api/browse?page=&q=` | latest videos or a search |
-| `GET` | `/api/stream/<id>-<q>.mp4` | bytes, `Range` and `HEAD` |
-| `GET` | `/api/download/<id>-<q>.mp4` | bytes as an attachment |
-
-Auth: `X-API-Key`, `?key=`, or `Bearer`.
-
-## Behaviour
+# Behaviour
 
 * Cached links live about 6 hours, never past their own `expires`.
 * A dead link costs one re-resolve, not a `500`.
 * Failures: `401` key, `404` video, `429` rate limit, `502` upstream refused.
+* A second call for the same video is fast and does not touch the site.
 
-## Licence
+---
 
-MIT. See [LICENSE](LICENSE).
+# Contributing
 
-Settings, proxy warnings and sizing: [docs/DEPLOY.md](docs/DEPLOY.md). Self-test:
-`.venv/bin/python scripts/selftest.py`. CI compiles `app` and `scripts` on each push.
+Issues and pull requests are welcome. Setup, checks and the review steps are in
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
+# License
+
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file.
+
+> [!CAUTION]
+> MIT is permissive. You may use, change and host this code, also in closed or
+> commercial products, as long as you keep the copyright notice. It does not give
+> you any right to the video content, and it comes with no warranty. For content
+> rules, read [docs/CAUTION.md](docs/CAUTION.md).
