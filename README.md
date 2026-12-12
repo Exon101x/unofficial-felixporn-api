@@ -20,7 +20,7 @@ and pipes the bytes through your server with full `Range` support.
 | [docs/API.md](docs/API.md) | endpoints, auth, errors, client examples |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Docker, systemd, nginx, settings, proxy |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | each error and its fix |
-| [scripts/cli.py](scripts/cli.py) | terminal client: `resolve`, `search`, `download` |
+| [scripts/cli.py](scripts/cli.py) | terminal client: `status`, `resolve`, `search`, `download` |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, checks, pull requests |
 | [CHANGELOG.md](CHANGELOG.md) | release history |
 
