@@ -120,6 +120,7 @@ links carry a `srcIp=` stamp, so use a sticky session, never `-rotate`.
 | [docs/README.md](docs/README.md) | the index and the reading order |
 | [docs/CAUTION.md](docs/CAUTION.md) | lawful use, site rules, keys, proxies |
 | [docs/API.md](docs/API.md) | endpoints, auth, errors, client examples |
+| [docs/CLI.md](docs/CLI.md) | CLI commands, flags and sample screens |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Docker, systemd, nginx, settings, proxy |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | each error and its fix |
 | [scripts/cli.py](scripts/cli.py) | terminal client: `status`, `resolve`, `search`, `download` |
