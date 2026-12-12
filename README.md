@@ -146,10 +146,19 @@ Issues and pull requests are welcome. Setup, checks and the review steps are in
 
 # License
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file.
+This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file.
+
+MIT fits this project. It is a small, self-hosted tool, and each person runs it for
+themselves. The licence is short, GitHub detects it, and it asks little of a hobby
+user. The reference project `unofficial-api-for-pornhub` uses AGPLv3 because it is a
+library that others build into larger products, and it offers a paid licence. This
+API is not a library, and it has no paid tier to protect.
+
+> [!NOTE]
+> MIT lets you use, change and host the code, also inside closed or commercial
+> products. Keep the copyright notice and the licence text with any copy.
 
 > [!CAUTION]
-> MIT is permissive. You may use, change and host this code, also in closed or
-> commercial products, as long as you keep the copyright notice. It does not give
-> you any right to the video content, and it comes with no warranty. For content
-> rules, read [docs/CAUTION.md](docs/CAUTION.md).
+> MIT is not copyleft. If you host a changed version, you do not have to publish
+> your changes. It gives no right to the video content, and it comes with no
+> warranty. For content rules, read [docs/CAUTION.md](docs/CAUTION.md).
