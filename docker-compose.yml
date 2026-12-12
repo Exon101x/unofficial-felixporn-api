@@ -1,0 +1,15 @@
+services:
+  felixdl:
+    build: .
+    image: felixdl:1.0.0
+    container_name: felixdl
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    # streaming is CPU-light but keep it predictable on small VPS boxes
+    deploy:
+      resources:
+        limits:
+          memory: 512M
