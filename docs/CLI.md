@@ -3,6 +3,43 @@
 `scripts/cli.py` is a small terminal client for the API. It uses `httpx`, which
 the API already needs, and the look comes from `scripts/ui.py`.
 
+## Guided mode
+
+Run it with no command:
+
+```bash
+python scripts/cli.py
+```
+
+It asks for a link, then shows the qualities. Use the arrow keys to move, Enter
+to pick, or press a number. The best quality is already selected. Then press
+Enter to keep the suggested file name, and the bar starts.
+
+```text
+╭────────────────────────────────────────────────────────────╮
+│ FELIXPORN API  download wizard                             │
+│ api   http://127.0.0.1:3000                                │
+│ range-aware stream helpers                                 │
+╰────────────────────────────────────────────────────────────╯
+
+  Paste a link, a slug or an id. Press Enter on an empty line to quit.
+
+  ? video link  spilt-milk
+
+  Spilt Milk
+  spilt-milk  ·  id 5947  ·  4K, Big Tits
+
+  Choose a quality
+  › 1   480p
+    2   720p
+    3  1080p
+    4  2160p   best
+  up/down move · 1-4 pick · Enter pick · q back
+```
+
+After the save it asks `Download another video?`. Answer `y` to go back to the
+link prompt. An empty link, `q` or Ctrl+C leaves.
+
 ## Setup
 
 ```bash
@@ -16,6 +53,7 @@ Run it from the repo root: `python scripts/cli.py <command>`.
 
 | command | job |
 |---|---|
+| `guide` (or no command) | guided flow: paste a link, pick a quality, download |
 | `status` | reads `/healthz`: status, cache entries, keys. No key needed |
 | `resolve <page or slug or id>` | shows the title, tags and a quality table |
 | `search [query]` | latest videos, or a search, one page at a time |
@@ -39,6 +77,7 @@ Run it from the repo root: `python scripts/cli.py <command>`.
 ## Examples
 
 ```bash
+python scripts/cli.py
 python scripts/cli.py status
 python scripts/cli.py resolve spilt-milk
 python scripts/cli.py resolve https://www.felixporn.com/video/spilt-milk/ --json
@@ -94,3 +133,5 @@ quality when `-q` is missing.
 * `scripts/selftest.py` runs 46 checks against the live site.
 * `scripts/ui.py` holds the banner, table, progress bar and message helpers.
   Import it in your own scripts; it needs no extra package.
+* `scripts/tui.py` holds the guided flow: the link prompt, the quality menu and
+  the final questions.
