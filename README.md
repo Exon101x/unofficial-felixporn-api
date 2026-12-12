@@ -150,9 +150,8 @@ This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) f
 
 MIT fits this project. It is a small, self-hosted tool, and each person runs it for
 themselves. The licence is short, GitHub detects it, and it asks little of a hobby
-user. The reference project `unofficial-api-for-pornhub` uses AGPLv3 because it is a
-library that others build into larger products, and it offers a paid licence. This
-API is not a library, and it has no paid tier to protect.
+user. AGPLv3 suits a library that others host as a service, or a project with a paid
+licence model. This API is neither.
 
 > [!NOTE]
 > MIT lets you use, change and host the code, also inside closed or commercial
