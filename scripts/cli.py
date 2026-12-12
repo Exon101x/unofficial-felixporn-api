@@ -286,6 +286,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd is None:
         args.cmd = "guide"
+        args.func = cmd_guide
 
     if not KEY and args.cmd != "status":
         ui.warn("FELIX_API_KEY is not set")
