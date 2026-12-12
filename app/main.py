@@ -66,13 +66,15 @@ STREAM_HEADERS = (
 )
 
 
-def _cache_ttl(info: VideoInfo) -> float:
-    expiries = [q.expires_at for q in info.qualities if q.expires_at]
+def _cache_ttl(info: VideoInfo) -> float | None:
+    expiries = [q.expires_at for q in info.qualities if q.expires_at is not None]
     if not expiries:
         return float(settings.resolve_ttl)
     remaining = min(expiries) - time.time()
     # keep a safety margin so we never hand out a link that dies mid-stream
-    return max(60.0, min(remaining - 600.0, max(settings.resolve_ttl, 6 * 3600)))
+    if remaining <= 600:
+        return None
+    return min(remaining - 600.0, max(settings.resolve_ttl, 6 * 3600))
 
 
 async def get_info(target: str, *, force: bool = False) -> VideoInfo:
@@ -87,10 +89,13 @@ async def get_info(target: str, *, force: bool = False) -> VideoInfo:
                 return hit
     info = await resolver.resolve(target)
     ttl = _cache_ttl(info)
-    await cache.set(key, info, ttl)
-    await cache.set(f"id:{info.id}", info, ttl)
+    cache_keys = [key, f"id:{info.id}"]
     if info.slug:
-        await cache.set(f"v:/video/{info.slug}/", info, ttl)
+        cache_keys.append(f"v:/video/{info.slug}/")
+    if ttl is None:
+        await asyncio.gather(*(cache.drop(cache_key) for cache_key in cache_keys))
+    else:
+        await asyncio.gather(*(cache.set(cache_key, info, ttl) for cache_key in cache_keys))
     return info
 
 
@@ -255,6 +260,9 @@ async def _pipe(ident: str, request: Request, quality_override: str | None, atta
     except UpstreamError as exc:
         _stream_sem.release()
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except asyncio.CancelledError:
+        _stream_sem.release()
+        raise
     except Exception:
         _stream_sem.release()
         raise
