@@ -1,12 +1,28 @@
 # FelixPorn Downloader API
 
-> **Caution.** Adult material. Use it only where it is lawful for you, and never
-> for private or non-consensual content. No warranty.
-> Read [docs/CAUTION.md](docs/CAUTION.md).
+A self-hosted API that turns a felixporn video page into stream and download links,
+and pipes the bytes through your server with full `Range` support.
+
+> **Caution.** The site serves adult material. Use this only where it is lawful for
+> you, and never for private or non-consensual content. Not affiliated with the site.
+> No warranty. Read [docs/CAUTION.md](docs/CAUTION.md) first.
 
 ## Docs
 
-* [docs/README.md](docs/README.md) - the index
-* [docs/API.md](docs/API.md) - endpoints
-* [docs/DEPLOY.md](docs/DEPLOY.md) - deploy
-* [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) - errors
+| page | what it covers |
+|---|---|
+| [docs/README.md](docs/README.md) | the index and the reading order |
+| [docs/CAUTION.md](docs/CAUTION.md) | lawful use, site rules, keys, proxies |
+| [docs/API.md](docs/API.md) | endpoints, auth, errors, client examples |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | Docker, systemd, nginx, settings, proxy |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | each error and its fix |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | setup, checks, pull requests |
+| [CHANGELOG.md](CHANGELOG.md) | release history |
+
+## Quick start
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+curl -s localhost:8000/healthz
+```
