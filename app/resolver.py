@@ -146,10 +146,12 @@ class VideoInfo:
             "qualities": [],
         }
         for q in self.qualities:
-            ident = f"{self.id}-{q.label}.mp4" if q.label != "default" else f"{self.id}.mp4"
+            # the label becomes part of a stream ident, so it must be digits or "default"
+            label = q.label if q.label.isdigit() else (str(q.height) if q.height else "default")
+            ident = f"{self.id}-{label}.mp4" if label != "default" else f"{self.id}.mp4"
             out["qualities"].append(
                 {
-                    "label": q.label,
+                    "label": label,
                     "height": q.height,
                     "stream_url": f"{base}/api/stream/{ident}",
                     "download_url": f"{base}/api/download/{ident}",
@@ -209,11 +211,15 @@ def _normalise_target(target: str) -> str:
     raise NotFound(f"cannot understand '{target}'")
 
 
+def _describe(exc: BaseException) -> str:
+    """Error text that is never empty, so a failure stays diagnosable."""
+    text = str(exc).strip()
+    return text or type(exc).__name__
+
+
 class Resolver:
     def __init__(self) -> None:
         self._client: httpx.AsyncClient | None = None
-        self._locks: dict[str, asyncio.Lock] = {}
-        self._lock_guard = asyncio.Lock()
 
     async def client(self) -> httpx.AsyncClient:
         if self._client is None or self._client.is_closed:
@@ -330,7 +336,7 @@ class Resolver:
         out.sort(key=lambda q: q.height or 0)
         return out
 
-    async def resolve(self, target: str, *, use_cache: bool = False) -> VideoInfo:
+    async def resolve(self, target: str) -> VideoInfo:
         """Full resolve with one automatic retry (signed tokens go stale)."""
         last: Exception | None = None
         for attempt in (1, 2):
@@ -349,7 +355,7 @@ class Resolver:
                 self.reset_session()  # fresh cookie, without closing live streams
                 if attempt == 1:
                     await asyncio.sleep(0.6)
-        raise UpstreamError(f"resolve failed after retry: {last}")
+        raise UpstreamError(f"resolve failed after retry: {_describe(last)}")
 
     async def _resolve_once(self, target: str) -> VideoInfo:
         page_url, page = await self.fetch_page(target)
@@ -393,8 +399,8 @@ class Resolver:
             except Exception as exc:
                 if kvs_error:
                     raise UpstreamError(
-                        f"no playable link: encrypted path failed ({kvs_error}); "
-                        f"plaintext path failed ({exc})"
+                        f"no playable link: encrypted path failed ({_describe(kvs_error)}); "
+                        f"plaintext path failed ({_describe(exc)})"
                     ) from exc
                 raise
 
@@ -428,6 +434,9 @@ class Resolver:
                 m2 = re.search(r"-(\d{3,4})\.mp4", signed)
                 if m2:
                     height = int(m2.group(1))
+            # the label ends up in /api/stream/<id>-<label>.mp4, so keep digits only
+            if height is not None:
+                label = str(height)
             qualities.append(Quality(label=label, height=height, signed_url=signed))
 
         if not qualities:
