@@ -9,7 +9,14 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app ./app
+# Unprivileged user for the app. The image runs as this user, not as root.
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --no-create-home \
+        --shell /usr/sbin/nologin app
+
+COPY --chown=10001:10001 app ./app
+
+USER 10001:10001
 
 EXPOSE 8000
 

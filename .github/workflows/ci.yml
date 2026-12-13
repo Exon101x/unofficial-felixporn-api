@@ -23,3 +23,63 @@ jobs:
 
       - name: Run tests
         run: python -m unittest discover -s tests -v
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t felixdl:ci .
+
+      - name: Start container
+        run: |
+          docker run -d --name felixdl-ci -p 8000:8000 \
+            -e FELIX_API_KEYS=ci-test-key felixdl:ci
+
+      - name: Container runs as non-root
+        run: |
+          uid=$(docker exec felixdl-ci id -u)
+          user=$(docker exec felixdl-ci id -un)
+          echo "container user: $user (uid $uid)"
+          if [ "$uid" = "0" ]; then
+            echo "container runs as root"
+            exit 1
+          fi
+
+      - name: Wait for /healthz
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/healthz | grep -q '"status":"ok"'; then
+              echo "healthz is ok after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "healthz never answered"
+          docker logs felixdl-ci
+          exit 1
+
+      - name: Docker healthcheck reports healthy
+        run: |
+          for i in $(seq 1 12); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' felixdl-ci)
+            if [ "$status" = healthy ]; then
+              echo "container healthcheck: healthy"
+              exit 0
+            fi
+            if [ "$status" = unhealthy ]; then
+              break
+            fi
+            sleep 10
+          done
+          echo "container healthcheck did not pass: $status"
+          docker inspect -f '{{json .State.Health}}' felixdl-ci || true
+          docker logs felixdl-ci
+          exit 1
+
+      - name: Container logs
+        if: always()
+        run: |
+          docker logs felixdl-ci || true
+          docker rm -f felixdl-ci || true
