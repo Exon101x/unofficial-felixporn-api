@@ -16,7 +16,7 @@ to pick, or press a number. The best quality is already selected. Then press
 Enter to keep the suggested file name, and the bar starts.
 
 ```text
-╭───────────────���────────────────────────────────────────────╮
+╭────────────────────────────────────────────────────────────╮
 │ FELIXPORN API  download wizard                             │
 │ api   http://127.0.0.1:8000                                │
 │ range-aware stream helpers                                 │
