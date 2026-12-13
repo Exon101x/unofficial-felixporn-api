@@ -30,5 +30,8 @@ First public release.
   `NO_COLOR` and `FORCE_COLOR`, and the box drawing falls back to ASCII.
 * CLI faces: card and quality table on `resolve`, table on `search`, live bar
   with size and speed on `download`, and one clear line per error.
-* Docker, docker compose, systemd unit and nginx example.
-* GitHub Actions workflow: install requirements, compile `app` and `scripts`.
+* Docker, docker compose, systemd unit and nginx example. The image runs as an
+  unprivileged user (uid 10001), not as root. The container healthcheck still
+  works.
+* GitHub Actions workflow: install requirements, compile `app` and `scripts`, then
+  build the Docker image, start it, check it is not root and wait for `/healthz`.

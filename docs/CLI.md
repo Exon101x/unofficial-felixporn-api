@@ -16,9 +16,9 @@ to pick, or press a number. The best quality is already selected. Then press
 Enter to keep the suggested file name, and the bar starts.
 
 ```text
-╭────────────────────────────────────────────────────────────╮
+╭───────────────���────────────────────────────────────────────╮
 │ FELIXPORN API  download wizard                             │
-│ api   http://127.0.0.1:3000                                │
+│ api   http://127.0.0.1:8000                                │
 │ range-aware stream helpers                                 │
 ╰────────────────────────────────────────────────────────────╯
 
@@ -91,7 +91,7 @@ python scripts/cli.py status --url http://192.168.1.10:8000
 `status` reads `/healthz` and needs no key:
 
 ```text
-  api          http://127.0.0.1:3000
+  api          http://127.0.0.1:8000
   status       ok
   cache        3 entries
   keys         1
@@ -102,7 +102,7 @@ python scripts/cli.py status --url http://192.168.1.10:8000
 ```text
 ╭────────────────────────────────────────────────────────────╮
 │ FELIXPORN API  cli                                         │
-│ api   http://127.0.0.1:3000                                │
+│ api   http://127.0.0.1:8000                                │
 │ range-aware stream helpers                                 │
 ╰────────────────────────────────────────────────────────────╯
   › resolving video

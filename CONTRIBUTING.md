@@ -9,7 +9,7 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp .env.example .env
 sed -i "s/change-me-please/$(openssl rand -hex 24)/" .env
-./start.sh                     # reads .env, listens on :3000
+./start.sh                     # reads .env, builds .venv, listens on :8000
 ```
 
 Without `start.sh`:
