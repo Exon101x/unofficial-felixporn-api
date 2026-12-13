@@ -64,8 +64,6 @@ async def require_key(
     key: Optional[str] = Query(default=None, alias="key"),
 ) -> str:
     """Auth for metadata endpoints (rate limited)."""
-    if request.url.path.endswith("/healthz") or request.url.path == "/":
-        return "public"
     candidate = x_api_key
     if not candidate and settings.allow_query_key:
         candidate = api_key or key

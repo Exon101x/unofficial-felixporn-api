@@ -16,6 +16,13 @@ def _int(name: str, default: int) -> int:
         return default
 
 
+def _float(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, "") or default)
+    except ValueError:
+        return default
+
+
 class Settings:
     # upstream
     base_url: str = os.environ.get("FELIX_BASE_URL", "https://www.felixporn.com").rstrip("/")
@@ -38,8 +45,8 @@ class Settings:
     max_batch: int = _int("FELIX_MAX_BATCH", 20)
 
     # timeouts
-    connect_timeout: float = float(os.environ.get("FELIX_CONNECT_TIMEOUT", "20"))
-    read_timeout: float = float(os.environ.get("FELIX_READ_TIMEOUT", "120"))
+    connect_timeout: float = _float("FELIX_CONNECT_TIMEOUT", 20.0)
+    read_timeout: float = _float("FELIX_READ_TIMEOUT", 120.0)
 
     # allow ?key= in the query string (handy for browser / download managers)
     allow_query_key: bool = os.environ.get("FELIX_ALLOW_QUERY_KEY", "1") not in ("0", "false", "no")
