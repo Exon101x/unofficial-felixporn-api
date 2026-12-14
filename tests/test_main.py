@@ -240,5 +240,46 @@ class DownloadLimitTests(unittest.TestCase):
             cli.save_video({"qualities": []}, "720", "unused.mp4", limit=-1)
 
 
+class BrowserUITests(unittest.IsolatedAsyncioTestCase):
+    async def test_ui_sign_in_sets_http_only_cookie_for_api_access(self) -> None:
+        info = VideoInfo(
+            id="5947",
+            slug="browser-test",
+            title="browser test",
+            page_url="https://example.test/video/browser-test/",
+            qualities=[Quality(label="720", height=720, signed_url="x")],
+        )
+        transport = httpx.ASGITransport(app=main.app)
+        with (
+            patch.object(main.settings, "api_keys", ["browser-ui-test-key"]),
+            patch.object(main, "get_info", new=AsyncMock(return_value=info)),
+        ):
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                page = await client.get("/ui")
+                self.assertEqual(page.status_code, 200)
+                self.assertIn("Resolve video", page.text)
+                self.assertEqual(
+                    (await client.post("/ui/session", json={"api_key": "wrong"})).status_code,
+                    401,
+                )
+                signed_in = await client.post(
+                    "/ui/session",
+                    json={"api_key": "browser-ui-test-key"},
+                )
+                self.assertEqual(signed_in.status_code, 200)
+                self.assertIn("httponly", signed_in.headers["set-cookie"].lower())
+
+                current_session = await client.get("/ui/session")
+                self.assertEqual(current_session.status_code, 200)
+                resolved = await client.get("/api/resolve", params={"url": "browser-test"})
+                self.assertEqual(resolved.status_code, 200)
+                self.assertTrue(resolved.json()["ok"])
+
+                signed_out = await client.delete("/ui/session")
+                self.assertEqual(signed_out.status_code, 204)
+                rejected = await client.get("/ui/session")
+                self.assertEqual(rejected.status_code, 401)
+
+
 if __name__ == "__main__":
     unittest.main()

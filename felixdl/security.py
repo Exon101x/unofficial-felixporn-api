@@ -37,6 +37,11 @@ def _match(candidate: str | None) -> Optional[str]:
     return None
 
 
+def match_key(candidate: str | None) -> Optional[str]:
+    """Return a configured key only when the candidate matches."""
+    return _match(candidate)
+
+
 _hits: dict[str, deque[float]] = defaultdict(deque)
 
 
@@ -71,6 +76,8 @@ async def require_key(
         auth = request.headers.get("authorization", "")
         if auth.lower().startswith("bearer "):
             candidate = auth[7:].strip()
+    if not candidate:
+        candidate = request.cookies.get("felix_api_key")
     matched = _match(candidate)
     if not matched:
         raise HTTPException(status_code=401, detail="invalid or missing API key")
@@ -93,6 +100,8 @@ async def require_key_stream(
         auth = request.headers.get("authorization", "")
         if auth.lower().startswith("bearer "):
             candidate = auth[7:].strip()
+    if not candidate:
+        candidate = request.cookies.get("felix_api_key")
     matched = _match(candidate)
     if not matched:
         raise HTTPException(status_code=401, detail="invalid or missing API key")

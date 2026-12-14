@@ -5,15 +5,19 @@ HTTP endpoints only. For the terminal client, see [CLI.md](CLI.md).
 
 ## Auth
 
-Every endpoint except `/`, `/healthz` and `/docs` needs a key. Send it one of three ways:
+Every `/api/...` endpoint needs a key. Send it one of these ways:
 
 | way | example |
 |---|---|
 | header (preferred) | `X-API-Key: YOUR_KEY` |
 | query string | `?key=YOUR_KEY` or `?api_key=YOUR_KEY` |
 | bearer | `Authorization: Bearer YOUR_KEY` |
+| browser session | sign in at `/ui`; the UI uses an HttpOnly session cookie |
 
-Missing or wrong key gives `401`.
+`/`, `/healthz`, `/docs` and the browser page `/ui` do not require a key.
+`POST /ui/session` validates the submitted key and sets a browser-session cookie;
+`DELETE /ui/session` signs out. API endpoints still require authentication.
+Use HTTPS when exposing the UI beyond localhost.
 
 ## Errors
 
@@ -104,6 +108,13 @@ Same bytes, with `Content-Disposition: attachment` and the name
 ## `GET /healthz`
 
 No auth. Returns `{status, cache_entries, keys}`.
+
+## Browser interface
+
+Open `/ui`, sign in with an API key, then paste a page URL, slug or numeric ID.
+The key is held in an HttpOnly, SameSite=Strict cookie for the browser session;
+sign out to clear it. Video playback and downloads use the same authenticated
+session, so query-string keys are not needed.
 
 ## Client examples
 

@@ -1,0 +1,12 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Run Felixdl API",
+			"type": "shell",
+			"command": "bash ./start.sh",
+			"isBackground": true,
+			"problemMatcher": []
+		}
+	]
+}

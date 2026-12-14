@@ -6,6 +6,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+* Add a browser UI with API-key sign-in through a protected, browser-session
+  cookie, plus resolve, quality selection, playback and download.
 * Forward unsatisfiable byte-range responses (`416`) instead of treating them
   as failed CDN links, and follow redirects when opening CDN streams.
 * Ensure CLI download limits cap the file at the requested byte count, and
@@ -15,7 +17,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Documentation
 
 * Document byte-range failures and the CLI download limit in the README and
-  focused API, CLI and troubleshooting guides.
+  focused API, CLI and troubleshooting guides; add browser UI setup and
+  authentication guidance.
 
 ## 1.0.1
 

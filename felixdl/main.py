@@ -20,13 +20,14 @@ from typing import Any, AsyncIterator
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, Response, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
 from .cache import TTLCache
 from .config import settings
 from .resolver import NotFound, Resolver, UpstreamError, VideoInfo, _normalise_target
-from .security import all_keys, require_key, require_key_stream
+from .security import all_keys, match_key, require_key, require_key_stream
+from .web import UI_HTML
 
 resolver = Resolver()
 cache = TTLCache(settings.max_cache_entries)
@@ -186,9 +187,53 @@ async def root() -> dict[str, Any]:
             "GET /api/browse?page=1&q=optional",
             "GET /api/stream/<id>-<quality>.mp4  (Range supported)",
             "GET /api/download/<id>-<quality>.mp4",
+            "GET /ui  (browser interface)",
         ],
         "auth": "X-API-Key header, or ?key= / ?api_key= query, or Authorization: Bearer",
     }
+
+
+@app.get("/ui", include_in_schema=False, response_class=HTMLResponse)
+async def browser_ui() -> HTMLResponse:
+    return HTMLResponse(UI_HTML)
+
+
+@app.get("/ui/session", include_in_schema=False)
+async def browser_session(_key: str = Depends(require_key_stream)) -> dict[str, bool]:
+    return {"ok": True}
+
+
+@app.post("/ui/session", include_in_schema=False)
+async def create_browser_session(
+    request: Request,
+    payload: dict[str, str],
+) -> JSONResponse:
+    matched = match_key(payload.get("api_key"))
+    if not matched:
+        raise HTTPException(status_code=401, detail="invalid or missing API key")
+    response = JSONResponse({"ok": True})
+    response.set_cookie(
+        "felix_api_key",
+        matched,
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="strict",
+        path="/",
+    )
+    return response
+
+
+@app.delete("/ui/session", include_in_schema=False, response_model=None)
+async def delete_browser_session(request: Request) -> Response:
+    response = Response(status_code=204)
+    response.delete_cookie(
+        "felix_api_key",
+        path="/",
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="strict",
+    )
+    return response
 
 
 @app.get("/healthz", include_in_schema=False)

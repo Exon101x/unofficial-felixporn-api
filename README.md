@@ -28,6 +28,7 @@
 | **Qualities** | 480p to 2160p, best last, straight from the ok.ru mirror |
 | **Byte pipe** | `Range` and `HEAD` work, including `416` for unsatisfiable ranges, so players seek and downloads resume |
 | **Batch and browse** | Up to `FELIX_MAX_BATCH` URLs at once, plus latest videos and search |
+| **Browser UI** | Paste a link, resolve it, select a quality, and play or download |
 | **Cache** | Links live about 6 hours, never past the CDN expiry; a dead link costs one re-resolve |
 | **Auth and limits** | Per-key API key auth and a per-minute rate limit |
 | **CLI** | Guided download (paste link, pick quality) plus `status`, `resolve`, `search`, `download` |
@@ -46,6 +47,9 @@ cp .env.example .env
 docker compose up -d --build
 curl -s localhost:8000/healthz
 ```
+
+Open `http://localhost:8000/ui` for the browser interface. Sign in with the API
+key, then paste a video URL, slug or ID to resolve and play it.
 
 Swagger UI: `http://<host>:8000/docs`. Settings and reverse proxy notes:
 [docs/DEPLOY.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/DEPLOY.md).
@@ -127,6 +131,7 @@ at most `N` bytes and leaves a partial file; omit it (or use `0`) for no limit.
 | `GET` | `/api/browse?page=&q=` | latest videos or a search |
 | `GET` | `/api/stream/<id>-<q>.mp4` | bytes, `Range` and `HEAD` |
 | `GET` | `/api/download/<id>-<q>.mp4` | bytes as an attachment |
+| `GET` | `/ui` | browser interface |
 | `GET` | `/healthz` | status, cache entries, key count |
 
 Auth: `X-API-Key`, `?key=`, or `Authorization: Bearer`. Full reference and client

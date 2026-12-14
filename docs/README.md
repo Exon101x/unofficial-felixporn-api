@@ -5,6 +5,7 @@ Start here, then open the page you need.
 | page | what it covers | read it when |
 |---|---|---|
 | [CAUTION.md](CAUTION.md) | lawful use, adults only, site rules, keys, proxies | before the first run |
+| Browser UI (`/ui`) | resolve, play and download from a browser | you want the simplest workflow |
 | [API.md](API.md) | endpoints, auth, status codes, response fields | you call the API |
 | [CLI.md](CLI.md) | commands, flags and sample screens of the terminal client | you prefer the terminal |
 | [DEPLOY.md](DEPLOY.md) | Docker, systemd, nginx, outbound proxy, sizing | you put it on a server |
@@ -22,7 +23,7 @@ Also at the repo root:
 
 1. Read [CAUTION.md](CAUTION.md).
 2. Follow the quick start in the [README](../README.md).
-3. Call one video with [API.md](API.md) to see the JSON, or use [CLI.md](CLI.md).
+3. Open `/ui` for the browser workflow, call one video with [API.md](API.md), or use [CLI.md](CLI.md).
 4. Put it on a server with [DEPLOY.md](DEPLOY.md).
 5. If a call fails, open [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 

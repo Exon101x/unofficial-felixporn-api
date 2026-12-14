@@ -30,6 +30,8 @@ This is a scraping front-end. It is not affiliated with the site.
 * `FELIX_API_KEYS` protects your server. Do not publish a real key.
 * `.env` holds your keys and must stay out of git. It is in `.gitignore`.
 * Anyone with a key can stream through your bandwidth.
+* The browser UI keeps the key in an HttpOnly browser-session cookie. Use HTTPS
+  when exposing the UI beyond localhost, and sign out on shared devices.
 
 ## Proxies
 
