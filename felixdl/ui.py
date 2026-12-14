@@ -33,9 +33,7 @@ __all__ = [
     "color_enabled", "width", "shorten", "human_size",
 ]
 
-# --------------------------------------------------------------------------
 # colour
-# --------------------------------------------------------------------------
 RESET = "\033[0m"
 _CODES = {
     "bold": "1", "dim": "2", "italic": "3", "underline": "4",
@@ -106,9 +104,7 @@ def gradient(text: str, start=(255, 79, 121), end=(255, 186, 73)) -> str:
     return "".join(out) + RESET
 
 
-# --------------------------------------------------------------------------
 # layout
-# --------------------------------------------------------------------------
 def width(limit: int = 100) -> int:
     cols = shutil.get_terminal_size((88, 24)).columns
     return max(40, min(cols, limit))
@@ -240,9 +236,7 @@ def bar(fraction: float, cells: int = 28) -> str:
     return paint(filled, colour) + paint(empty, "grey")
 
 
-# --------------------------------------------------------------------------
 # live widgets
-# --------------------------------------------------------------------------
 class progress:
     """Context manager with a single updating progress line.
 
@@ -325,9 +319,7 @@ class spinner:
             print("\r\033[K", end="", file=sys.stderr)
 
 
-# --------------------------------------------------------------------------
 # messages
-# --------------------------------------------------------------------------
 def _symbol(ascii_char: str, uni_char: str) -> str:
     return uni_char if unicode_ok() else ascii_char
 
