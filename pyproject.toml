@@ -8,6 +8,25 @@ version = "1.0.0"
 description = "Resolve felixporn video pages to direct CDN links"
 readme = "README.md"
 requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "Mr Singh", email = "fsychnfdbq@privaterelay.appleid.com" },
+]
+keywords = ["felixporn", "ok.ru", "video", "downloader", "fastapi"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Framework :: FastAPI",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Multimedia :: Video",
+]
 dependencies = [
     "httpx==0.28.1",
     "cryptography==51.0.1",
@@ -24,6 +43,10 @@ felixdl = "felixdl.cli:run"
 
 [project.urls]
 Homepage = "https://github.com/Exon101x/unofficial-felixporn-api"
+Documentation = "https://github.com/Exon101x/unofficial-felixporn-api/tree/main/docs"
+Source = "https://github.com/Exon101x/unofficial-felixporn-api"
+Issues = "https://github.com/Exon101x/unofficial-felixporn-api/issues"
+Changelog = "https://github.com/Exon101x/unofficial-felixporn-api/blob/main/CHANGELOG.md"
 
 [tool.hatch.build.targets.wheel]
 packages = ["felixdl"]
