@@ -6,8 +6,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from app import main
-from app.resolver import Quality, VideoInfo
+from felixdl import main
+from felixdl.resolver import Quality, VideoInfo
 
 
 class CacheExpiryTests(unittest.IsolatedAsyncioTestCase):
