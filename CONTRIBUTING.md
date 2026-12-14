@@ -58,8 +58,7 @@ failure.
 The tag must match the version exactly: tag `v1.0.1` for version `1.0.1`. The
 workflow stops when they differ, so an old version cannot reach PyPI.
 
-Publishing needs the `PYPI_API_TOKEN` secret in the repo: Settings → Secrets and
-variables → Actions → New repository secret. Use a PyPI API token as the value.
+The repo needs the `PYPI_API_TOKEN` secret before a release can publish.
 
 ## Pull requests
 

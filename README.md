@@ -183,16 +183,6 @@ Issues and pull requests are welcome. Setup, checks and the review steps are in
 
 This project is licensed under the **MIT License**. See the [LICENSE](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/LICENSE) file.
 
-MIT fits this project. It is a small, self-hosted tool, and each person runs it for
-themselves. The licence is short, GitHub detects it, and it asks little of a hobby
-user. AGPLv3 suits a library that others host as a service, or a project with a paid
-licence model. This API is neither.
-
-> [!NOTE]
-> MIT lets you use, change and host the code, also inside closed or commercial
-> products. Keep the copyright notice and the licence text with any copy.
-
 > [!CAUTION]
-> MIT is not copyleft. If you host a changed version, you do not have to publish
-> your changes. It gives no right to the video content, and it comes with no
-> warranty. For content rules, read [docs/CAUTION.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/CAUTION.md).
+> The licence gives no right to the video content and comes with no warranty. For
+> content rules, read [docs/CAUTION.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/CAUTION.md).
