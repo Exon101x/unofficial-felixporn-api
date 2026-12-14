@@ -8,11 +8,16 @@ Small, focused changes are welcome.
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp .env.example .env
-sed -i "s/change-me-please/$(openssl rand -hex 24)/" .env
-./start.sh                     # reads .env, builds .venv, listens on :8000
+sed -i "s/^FELIX_API_KEYS=.*/FELIX_API_KEYS=$(openssl rand -hex 24)/" .env
+chmod 600 .env
+bash ./start.sh                # reads .env and listens on :8000
 ```
 
-Without `start.sh`:
+The generated server key is configured as `FELIX_API_KEYS`. For the CLI, set
+`FELIX_API_KEY` to the same value and optionally set `FELIX_API_URL`. The CLI
+does not load `.env` automatically.
+
+To start the API without the launcher:
 
 ```bash
 export FELIX_API_KEYS=$(openssl rand -hex 24)
@@ -22,11 +27,13 @@ export FELIX_API_KEYS=$(openssl rand -hex 24)
 ## Check before you push
 
 ```bash
-python -m compileall -q felixdl scripts # what CI runs
-.venv/bin/python scripts/selftest.py    # full flow against the live site
+.venv/bin/python -m compileall -q felixdl scripts
+.venv/bin/python -m unittest discover -s tests -v
 ```
 
-`selftest.py` needs network. It prints one line per check and exits on the first
+CI runs the compile and unit-test commands above. The optional
+`.venv/bin/python scripts/selftest.py` exercises the live upstream and needs
+outbound network access; it prints one line per check and exits on the first
 failure.
 
 ## Where things live
@@ -44,9 +51,10 @@ failure.
 * Keep the upstream in one place: `felixdl/resolver.py`.
 * Do not close the shared HTTP client on a retry. Other requests may be streaming
   through it. Clear the cookies instead (`reset_session`).
-* A dead upstream link must cost one retry, not a `500`.
+* A stale upstream link gets one retry; a persistent upstream failure should be
+  reported clearly.
 * Never log a proxy URL or an API key. Warnings print the host and the port only.
-* When you change behaviour, update `README.md` and the matching page in `docs/`.
+* When behavior changes, update `README.md` and the relevant page in `docs/`.
 
 ## Release
 

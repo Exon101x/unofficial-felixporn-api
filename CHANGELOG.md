@@ -19,6 +19,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 * Document byte-range failures and the CLI download limit in the README and
   focused API, CLI and troubleshooting guides; add browser UI setup and
   authentication guidance.
+* Clarify secure key setup, local development and CLI environment variables;
+  align endpoint and troubleshooting references with current behavior.
 
 ## 1.0.1
 

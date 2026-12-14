@@ -16,8 +16,16 @@ Every `/api/...` endpoint needs a key. Send it one of these ways:
 
 `/`, `/healthz`, `/docs` and the browser page `/ui` do not require a key.
 `POST /ui/session` validates the submitted key and sets a browser-session cookie;
-`DELETE /ui/session` signs out. API endpoints still require authentication.
-Use HTTPS when exposing the UI beyond localhost.
+`DELETE /ui/session` signs out. The session cookie also authenticates API requests
+made by the browser UI. Use HTTPS when exposing the UI beyond localhost.
+
+The server reads accepted keys from `FELIX_API_KEYS`, a comma-separated
+environment variable. Query-string keys can be disabled with
+`FELIX_ALLOW_QUERY_KEY=0`; prefer the header because URLs can be recorded in
+browser history and server logs.
+
+Examples use `$KEY` as a shell variable; set it to an accepted server key before
+running them.
 
 ## Errors
 
@@ -31,6 +39,10 @@ All errors look like `{"detail": "..."}`.
 | `429` | metadata rate limit hit (default 120 per key per minute) |
 | `416` | requested byte range is not satisfiable |
 | `502` | upstream refused: blocked IP, dead link, proxy error, changed markup |
+| `422` | required query parameter or request body has the wrong shape |
+
+The metadata rate limit applies to resolve and browse requests. Byte-stream
+requests are authenticated but are not subject to that per-minute limit.
 
 ## `GET /api/resolve`
 
@@ -59,7 +71,11 @@ Response fields:
 | `qualities[].direct` | the raw CDN link, tied to the resolving IP |
 | `qualities[].direct_expires_at` | unix time when the direct link dies |
 
-Links are cached. A second call for the same video is fast and does not touch the site.
+When upstream supplies an expiry, links are cached for up to six hours by
+default (or longer if `FELIX_RESOLVE_TTL` is higher), with a 10-minute safety
+margin before the earliest link expiry. If upstream supplies no expiry,
+`FELIX_RESOLVE_TTL` is used as the fallback cache duration. A cache hit avoids
+another upstream resolve.
 
 ## `POST /api/resolve/batch`
 
@@ -69,8 +85,9 @@ curl -s -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
   http://localhost:8000/api/resolve/batch
 ```
 
-One entry per URL: `{url, ok: true, ...}` or `{url, ok: false, error}`. The list is cut
-to `FELIX_MAX_BATCH` (20 by default) and up to 5 resolve at the same time.
+The response contains one result per accepted URL:
+`{url, ok: true, ...}` or `{url, ok: false, error}`. The list is limited to
+`FELIX_MAX_BATCH` (20 by default), with up to five URLs resolved concurrently.
 
 ## `GET /api/browse`
 
@@ -79,8 +96,8 @@ to `FELIX_MAX_BATCH` (20 by default) and up to 5 resolve at the same time.
 | `page` | `1` | 1 to 50 |
 | `q` | none | search term; words are joined with `-` |
 
-Returns `{ok, page, query, count, items[]}`. Each item has `slug`, `title`, `page_url`,
-`thumbnail` and `badge`.
+Returns `{ok, page, query, count, items[]}`. Each item has `slug`, `title`,
+`page_url`, `thumbnail` and `badge`.
 
 ## `GET /api/stream/<id>-<quality>.mp4`
 
@@ -93,9 +110,10 @@ curl -s -H "X-API-Key: $KEY" -H "Range: bytes=0-1048575" \
 # content-range: bytes 0-1048575/491382770
 ```
 
-* Leave out the quality (`/api/stream/5947.mp4`) and you get the best one.
-* Override with `?quality=1080`.
-* The identifier must be `<digits>` or `<digits>-<144..2160>`.
+* Leave out the quality (`/api/stream/5947.mp4`) to use the best available one.
+* Override the path quality with `?quality=1080`.
+* The identifier must be a numeric video ID, optionally followed by a numeric
+  quality such as `5947-720`.
 * If the requested range is outside the resource, the upstream `416 Range Not
   Satisfiable` response and its `Content-Range: bytes */<size>` header are
   forwarded.
@@ -124,8 +142,13 @@ Python:
 import requests
 
 BASE, KEY = "http://localhost:8000", "YOUR_KEY"
-info = requests.get(f"{BASE}/api/resolve", params={"url": "spilt-milk"},
-                    headers={"X-API-Key": KEY}).json()
+response = requests.get(
+    f"{BASE}/api/resolve",
+    params={"url": "spilt-milk"},
+    headers={"X-API-Key": KEY},
+)
+response.raise_for_status()
+info = response.json()
 
 best = info["qualities"][-1]
 with requests.get(best["stream_url"], headers={"X-API-Key": KEY}, stream=True) as r:
@@ -143,9 +166,13 @@ const KEY = "YOUR_KEY";
 
 const info = await fetch(`${BASE}/api/resolve?url=spilt-milk`, {
   headers: { "X-API-Key": KEY },
-}).then((r) => r.json());
+}).then((r) => {
+  if (!r.ok) throw new Error(`Resolve failed: HTTP ${r.status}`);
+  return r.json();
+});
 
 const res = await fetch(info.qualities.at(-1).stream_url, { headers: { "X-API-Key": KEY } });
+if (!res.ok) throw new Error(`Download failed: HTTP ${res.status}`);
 const buf = Buffer.from(await res.arrayBuffer());
 require("fs").writeFileSync("out.mp4", buf);
 ```

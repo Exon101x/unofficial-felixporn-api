@@ -15,7 +15,7 @@
 > [!IMPORTANT]
 > This is an unofficial and unaffiliated project. The site serves adult material.
 > Use it only where that is lawful for you, and never for private or non-consensual
-> content. Read [docs/CAUTION.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/CAUTION.md) before you download or share
+> content. Read [docs/CAUTION.md](docs/CAUTION.md) before you download or share
 > anything. No warranty is given.
 
 ---
@@ -25,16 +25,16 @@
 | Category | Details |
 |---|---|
 | **Resolve** | A page URL, a slug or a numeric id becomes stream and download links |
-| **Qualities** | 480p to 2160p, best last, straight from the ok.ru mirror |
-| **Byte pipe** | `Range` and `HEAD` work, including `416` for unsatisfiable ranges, so players seek and downloads resume |
+| **Qualities** | Available qualities from the upstream site, best last |
+| **Byte pipe** | `Range` and `HEAD` support for seeking and resumable downloads |
 | **Batch and browse** | Up to `FELIX_MAX_BATCH` URLs at once, plus latest videos and search |
 | **Browser UI** | Paste a link, resolve it, select a quality, and play or download |
-| **Cache** | Links live about 6 hours, never past the CDN expiry; a dead link costs one re-resolve |
-| **Auth and limits** | Per-key API key auth and a per-minute rate limit |
+| **Cache** | Resolved links are cached up to their expiry; stale links get one automatic retry |
+| **Auth and limits** | Per-key API authentication and per-minute metadata rate limiting |
 | **CLI** | Guided download (paste link, pick quality) plus `status`, `resolve`, `search`, `download` |
 | **UI template** | `felixdl/ui.py`, a reusable terminal look with no extra package |
 | **Deploy** | Docker, docker compose, systemd and nginx examples |
-| **Tests** | `scripts/selftest.py`: 46 checks over crypto, resolve, Range and cache recovery |
+| **Tests** | Unit tests in CI and `scripts/selftest.py` for live upstream checks |
 
 ---
 
@@ -44,15 +44,19 @@
 git clone https://github.com/Exon101x/unofficial-felixporn-api
 cd unofficial-felixporn-api
 cp .env.example .env
+sed -i "s/^FELIX_API_KEYS=.*/FELIX_API_KEYS=$(openssl rand -hex 24)/" .env
+chmod 600 .env
 docker compose up -d --build
-curl -s localhost:8000/healthz
+curl --fail --silent http://localhost:8000/healthz
 ```
 
-Open `http://localhost:8000/ui` for the browser interface. Sign in with the API
-key, then paste a video URL, slug or ID to resolve and play it.
+The sample environment file leaves the key empty. The command above sets a
+random key and keeps `.env` private and out of git. Open
+`http://localhost:8000/ui`, sign in with that key, then paste a video URL, slug
+or ID to resolve and play it.
 
-Swagger UI: `http://<host>:8000/docs`. Settings and reverse proxy notes:
-[docs/DEPLOY.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/DEPLOY.md).
+Swagger UI: `http://<host>:8000/docs`. For settings and reverse-proxy guidance,
+see [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Use it as a package
 
@@ -71,16 +75,22 @@ for quality in info.qualities:
     print(quality.label, quality.cdn_url)
 ```
 
-`resolve_sync()` is the blocking version. For many calls, keep one client:
+`resolve_sync()` is the blocking version. For repeated async calls, reuse a
+`Resolver` and close it when finished:
 
 ```python
+import asyncio
 from felixdl import Resolver
 
-resolver = Resolver()
-try:
-    info = await resolver.resolve("spilt-milk")
-finally:
-    await resolver.aclose()
+async def main():
+    resolver = Resolver()
+    try:
+        info = await resolver.resolve("spilt-milk")
+        print(info.title)
+    finally:
+        await resolver.aclose()
+
+asyncio.run(main())
 ```
 
 Set `FELIX_PROXY` in the environment for a sticky outbound proxy.
@@ -92,21 +102,24 @@ Set `FELIX_PROXY` in the environment for a sticky outbound proxy.
 Resolve a video:
 
 ```bash
-curl -s -H "X-API-Key: $KEY" \
+# Set this to the FELIX_API_KEYS value in .env.
+export KEY=YOUR_KEY
+curl --fail --silent --show-error -H "X-API-Key: $KEY" \
   "http://localhost:8000/api/resolve?url=spilt-milk"
 ```
 
 Pipe the bytes, here the first 1 MB:
 
 ```bash
-curl -s -H "X-API-Key: $KEY" -H "Range: bytes=0-1048575" \
+curl --fail --silent --show-error -H "X-API-Key: $KEY" -H "Range: bytes=0-1048575" \
   -o head.bin "http://localhost:8000/api/stream/5947-720.mp4"
 ```
 
 > [!NOTE]
 > `pip install felixdl` adds the `felixdl` command. Run `felixdl` with no command
 > for a guided download, or `felixdl -h` for all options. It talks to a running
-> API, so set `FELIX_API_URL` and `FELIX_API_KEY` first.
+> API. Set `FELIX_API_URL` and `FELIX_API_KEY` first; the client key must match
+> one of the server's `FELIX_API_KEYS`.
 
 ```bash
 export FELIX_API_URL=http://localhost:8000 FELIX_API_KEY=YOUR_KEY
@@ -119,6 +132,8 @@ felixdl download spilt-milk --limit 1048576 -o sample.mp4
 `status` reads `/healthz` and needs no key. `download` picks the best quality when
 `-q` is missing and shows a live bar with size and speed. `--limit N` stops at
 at most `N` bytes and leaves a partial file; omit it (or use `0`) for no limit.
+The CLI reads these values from the process environment; it does not load `.env`
+itself.
 
 ---
 
@@ -134,8 +149,9 @@ at most `N` bytes and leaves a partial file; omit it (or use `0`) for no limit.
 | `GET` | `/ui` | browser interface |
 | `GET` | `/healthz` | status, cache entries, key count |
 
-Auth: `X-API-Key`, `?key=`, or `Authorization: Bearer`. Full reference and client
-examples: [docs/API.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/API.md).
+All `/api/...` routes require a key. Send it in `X-API-Key` (recommended), as a
+bearer token, or in the query string if query keys are enabled. Full response
+details and client examples are in [docs/API.md](docs/API.md).
 
 ---
 
@@ -149,8 +165,9 @@ client --> your server --> felixporn page  (player payload)
 ```
 
 The page carries no usable link. The service decrypts the payload, asks `api.ok.ru`
-for the real MP4 links, caches them about 6 hours, and pipes the bytes. The ok.ru
-links carry a `srcIp=` stamp, so use a sticky session, never `-rotate`.
+for the MP4 links, caches them subject to their expiry, and can pipe the bytes.
+Direct links are tied to the resolving network address; see [docs/DEPLOY.md](docs/DEPLOY.md)
+for proxy configuration notes.
 
 ---
 
@@ -158,39 +175,40 @@ links carry a `srcIp=` stamp, so use a sticky session, never `-rotate`.
 
 | Page | What it covers |
 |---|---|
-| [docs/README.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/README.md) | the index and the reading order |
-| [docs/CAUTION.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/CAUTION.md) | lawful use, site rules, keys, proxies |
-| [docs/API.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/API.md) | endpoints, auth, errors, client examples |
-| [docs/CLI.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/CLI.md) | CLI commands, flags and sample screens |
-| [docs/DEPLOY.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/DEPLOY.md) | Docker, systemd, nginx, settings, proxy |
-| [docs/TROUBLESHOOTING.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/TROUBLESHOOTING.md) | each error and its fix |
-| [felixdl/cli.py](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/felixdl/cli.py) | terminal client: `status`, `resolve`, `search`, `download` |
-| [CONTRIBUTING.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/CONTRIBUTING.md) | setup, checks, pull requests |
-| [CHANGELOG.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/CHANGELOG.md) | release history |
+| [docs/README.md](docs/README.md) | documentation index and reading order |
+| [docs/CAUTION.md](docs/CAUTION.md) | lawful use, site rules, keys, proxies |
+| [docs/API.md](docs/API.md) | endpoints, authentication, errors, client examples |
+| [docs/CLI.md](docs/CLI.md) | CLI commands and flags |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | Docker, systemd, nginx, settings, proxy |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | common errors and how to diagnose them |
+| [felixdl/cli.py](felixdl/cli.py) | terminal client implementation |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | development setup, checks, pull requests |
+| [CHANGELOG.md](CHANGELOG.md) | release history |
 
 ---
 
 # Behaviour
 
-* Cached links live about 6 hours, never past their own `expires`.
-* A dead link costs one re-resolve, not a `500`.
+* Cached links are never kept past their own expiry.
+* A dead link triggers one re-resolve attempt; persistent upstream failures can
+  still return `502`.
 * Failures: `401` key, `404` video, `416` unsatisfiable byte range, `429` rate
   limit, `502` upstream refused.
-* A second call for the same video is fast and does not touch the site.
+* A cache hit avoids resolving the video again upstream.
 
 ---
 
 # Contributing
 
 Issues and pull requests are welcome. Setup, checks and the review steps are in
-[CONTRIBUTING.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/CONTRIBUTING.md).
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
 # License
 
-This project is licensed under the **MIT License**. See the [LICENSE](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/LICENSE) file.
+This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file.
 
 > [!CAUTION]
 > The licence gives no right to the video content and comes with no warranty. For
-> content rules, read [docs/CAUTION.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/CAUTION.md).
+> content rules, read [docs/CAUTION.md](docs/CAUTION.md).

@@ -22,8 +22,9 @@ This is a scraping front-end. It is not affiliated with the site.
 
 * The site may block your IP, change its markup or remove a video at any time.
 * Do not hammer it. Keep the cache on, and leave the rate limit in place.
-* A blocked IP shows up as `502` or as `ok.ru refused the lookup: IP_BLOCKED`.
-  Moving the server or using a proxy is your risk to take.
+* A blocked IP may show up as `502` or as `ok.ru refused the lookup: IP_BLOCKED`.
+  Respect the upstream site's access restrictions and your network provider's
+  terms; do not use this service to evade them.
 
 ## Your keys
 
@@ -32,6 +33,7 @@ This is a scraping front-end. It is not affiliated with the site.
 * Anyone with a key can stream through your bandwidth.
 * The browser UI keeps the key in an HttpOnly browser-session cookie. Use HTTPS
   when exposing the UI beyond localhost, and sign out on shared devices.
+* If a key is exposed, replace it in `.env` and restart or recreate the service.
 
 ## Proxies
 

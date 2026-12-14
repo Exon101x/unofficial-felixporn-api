@@ -1,16 +1,54 @@
-# CLI
+# Command-line client
 
-The terminal client is the `felixdl` command. Start the API first, then run
-`felixdl` for the guided download. Other commands: `status`, `resolve`,
-`search`, `download`.
+The `felixdl` command talks to a running FelixPorn API server. Install the
+client with `pip install felixdl`; install `felixdl[server]` only if you also
+want to run the API from the package.
 
-Install with `pip install felixdl`. See the [README](../README.md) for settings.
+Set the client URL and key in the process environment:
 
-`felixdl download` accepts `--limit N` to stop after at most `N` bytes:
+```bash
+export FELIX_API_URL=http://127.0.0.1:8000
+export FELIX_API_KEY=YOUR_SERVER_KEY
+```
+
+`FELIX_API_KEY` must match one of the server's `FELIX_API_KEYS`. The CLI does
+not load `.env` automatically. `FELIX_API_URL` defaults to
+`http://127.0.0.1:8000`. You can also pass `--url` to a command to override the
+base URL.
+
+Run `felixdl` with no subcommand to start the guided flow. Use
+`felixdl --help` or `felixdl <command> --help` for all options.
+
+## Commands
+
+```bash
+felixdl status
+felixdl resolve spilt-milk
+felixdl resolve spilt-milk --json
+felixdl search "search words" --page 1 --limit 10
+felixdl search                     # latest videos
+felixdl download spilt-milk -q 1080 -o video.mp4
+felixdl download spilt-milk        # best available quality and default filename
+```
+
+`status` checks `/healthz` and does not need a key. The other commands require
+`FELIX_API_KEY`. `resolve` prints available qualities; `--json` writes the raw
+response. `search` lists latest videos when no query is supplied.
+
+## Download limits
+
+`download` accepts `--limit N` to stop after at most `N` bytes:
 
 ```bash
 felixdl download spilt-milk -q 720 --limit 1048576 -o sample.mp4
 ```
 
-The resulting file is marked partial when the download was cut short. The
-default (`0`) does not limit the download; negative values are rejected.
+The resulting file is marked partial when the limit cuts the download short.
+The default (`0`) does not limit the download; negative values are rejected.
+If `-q` is omitted, the client chooses the best available quality.
+
+Global options such as `--no-color` and `--url` can be placed before or after a
+subcommand.
+
+See the [README](../README.md) for installation and the [API reference](API.md)
+for server endpoints.

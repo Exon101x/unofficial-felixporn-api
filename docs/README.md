@@ -1,13 +1,14 @@
-# Documentation
+# Documentation index
 
-Start here, then open the page you need.
+Use this index to find the guide for your task. Read the caution page before
+running or sharing the service.
 
 | page | what it covers | read it when |
 |---|---|---|
 | [CAUTION.md](CAUTION.md) | lawful use, adults only, site rules, keys, proxies | before the first run |
-| Browser UI (`/ui`) | resolve, play and download from a browser | you want the simplest workflow |
+| [Browser UI](API.md#browser-interface) (`/ui`) | resolve, play and download from a browser | you want a browser workflow |
 | [API.md](API.md) | endpoints, auth, status codes, response fields | you call the API |
-| [CLI.md](CLI.md) | commands, flags and sample screens of the terminal client | you prefer the terminal |
+| [CLI.md](CLI.md) | commands, flags and examples for the terminal client | you prefer the terminal |
 | [DEPLOY.md](DEPLOY.md) | Docker, systemd, nginx, outbound proxy, sizing | you put it on a server |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | each error message and its fix | something returns an error |
 
@@ -22,14 +23,18 @@ Also at the repo root:
 ## Where to begin
 
 1. Read [CAUTION.md](CAUTION.md).
-2. Follow the quick start in the [README](../README.md).
-3. Open `/ui` for the browser workflow, call one video with [API.md](API.md), or use [CLI.md](CLI.md).
-4. Put it on a server with [DEPLOY.md](DEPLOY.md).
-5. If a call fails, open [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+2. Follow the [README quick start](../README.md#installation).
+3. Use the browser at `/ui`, follow [API.md](API.md), or try the [CLI](CLI.md).
+4. For a server deployment, follow [DEPLOY.md](DEPLOY.md).
+5. If something fails, check [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ## Checks
 
 ```bash
-python -m compileall -q felixdl scripts # syntax, same as CI
-.venv/bin/python scripts/selftest.py    # full flow against the live site
+.venv/bin/python -m compileall -q felixdl scripts
+.venv/bin/python -m unittest discover -s tests -v
 ```
+
+These are the compile and unit-test checks used by CI. The optional
+`.venv/bin/python scripts/selftest.py` also contacts the live site, ok.ru and the
+CDN; it requires outbound network access.

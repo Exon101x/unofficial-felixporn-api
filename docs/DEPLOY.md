@@ -1,19 +1,32 @@
 # Deploy
 
-The service needs outbound HTTPS to the site, to `api.ok.ru` and to the CDN.
-No database, no disk writes.
+The service needs outbound HTTPS to the upstream site, `api.ok.ru` and the CDN.
+It has no database and does not persist resolved links to disk.
 
 ## Docker
 
 ```bash
 cp .env.example .env
-sed -i "s/change-me-please/$(openssl rand -hex 24)/" .env
+sed -i "s/^FELIX_API_KEYS=.*/FELIX_API_KEYS=$(openssl rand -hex 24)/" .env
+chmod 600 .env
 docker compose up -d --build
-curl -s localhost:8000/healthz
+curl --fail --silent http://localhost:8000/healthz
 ```
 
-Set `FELIX_PUBLIC_BASE_URL` in `.env` when a reverse proxy sits in front, so the
-links in the JSON point at the public name.
+The sample key is a placeholder; replace it before exposing the service. Keep
+`.env` private. Set `FELIX_PUBLIC_BASE_URL` when a reverse proxy sits in front,
+so absolute links in JSON use the public URL.
+
+Useful Docker commands:
+
+```bash
+docker compose logs -f felixdl
+docker compose restart felixdl
+docker compose down
+```
+
+Changing an environment variable requires recreating the container:
+`docker compose up -d --force-recreate`.
 
 ## systemd
 
@@ -22,7 +35,9 @@ sudo useradd -r -s /usr/sbin/nologin felixdl
 sudo mkdir -p /opt/felixdl && sudo cp -r . /opt/felixdl
 cd /opt/felixdl && sudo python3 -m venv .venv
 sudo .venv/bin/pip install -r requirements.txt
-sudo cp .env.example .env && sudo nano .env
+sudo cp .env.example .env
+sudo sed -i "s/^FELIX_API_KEYS=.*/FELIX_API_KEYS=$(openssl rand -hex 24)/" .env
+sudo chmod 600 .env
 sudo chown -R felixdl:felixdl /opt/felixdl
 sudo cp felixdl.service /etc/systemd/system/
 sudo systemctl enable --now felixdl
@@ -30,6 +45,8 @@ journalctl -u felixdl -f
 ```
 
 The unit listens on `127.0.0.1:8000`, so put nginx in front.
+After changing `/opt/felixdl/.env`, apply it with
+`sudo systemctl restart felixdl`.
 
 ## nginx
 
@@ -46,33 +63,40 @@ large downloads crawl.
 
 ## Settings
 
-| env | default | meaning |
+| Variable | Default | Meaning |
 |---|---|---|
-| `FELIX_API_KEYS` | *(generated)* | comma separated accepted keys |
-| `FELIX_PUBLIC_BASE_URL` | *(from request)* | absolute URLs in responses |
-| `FELIX_RESOLVE_TTL` | `900` | cache TTL for resolved links (s) |
-| `FELIX_MAX_CACHE` | `2000` | cached videos |
-| `FELIX_RATE_LIMIT` | `120` | metadata calls / key / minute, `0` = off |
-| `FELIX_MAX_STREAMS` | `32` | concurrent byte pipes |
-| `FELIX_MAX_BATCH` | `20` | urls per batch call |
-| `FELIX_ALLOW_QUERY_KEY` | `1` | allow `?key=` |
-| `FELIX_PROXY` | *(none)* | outbound proxy, sticky session |
-| `FELIX_CONNECT_TIMEOUT` / `FELIX_READ_TIMEOUT` | `20` / `120` | upstream timeouts (s) |
+| `FELIX_API_KEYS` | generated if empty | Comma-separated accepted keys; generated keys change on each boot |
+| `FELIX_PUBLIC_BASE_URL` | derived from request | Public base URL used in absolute response links |
+| `FELIX_BASE_URL` | `https://www.felixporn.com` | Upstream site base URL |
+| `FELIX_USER_AGENT` | built-in browser user agent | User-Agent sent upstream |
+| `FELIX_RESOLVE_TTL` | `900` | Fallback cache TTL in seconds when upstream gives no expiry; with upstream expiry, raises the six-hour cache cap when set higher |
+| `FELIX_MAX_CACHE` | `2000` | Maximum number of cached entries |
+| `FELIX_RATE_LIMIT` | `120` | Metadata requests per key per minute; `0` disables the limit |
+| `FELIX_MAX_STREAMS` | `32` | Concurrent stream and download requests |
+| `FELIX_MAX_BATCH` | `20` | Maximum URLs accepted per batch request |
+| `FELIX_ALLOW_QUERY_KEY` | `1` | Accept `?key=` and `?api_key=`; prefer the header |
+| `FELIX_PROXY` | none | Optional outbound HTTP(S) proxy |
+| `FELIX_CONNECT_TIMEOUT` | `20` | Upstream connection timeout in seconds |
+| `FELIX_READ_TIMEOUT` | `120` | Upstream read timeout in seconds |
+
+The API server uses `FELIX_API_KEYS` (plural). The CLI client uses
+`FELIX_API_KEY` (singular) and `FELIX_API_URL`; set the client key to one of the
+server's accepted keys.
 
 ## Outbound proxy
 
-Use a proxy when the server cannot reach the site, or when the site refuses the
-server's IP. A proxy is also the way to fix `ok.ru refused the lookup: IP_BLOCKED`.
+If your deployment is permitted to use an outbound proxy, configure it with
+`FELIX_PROXY`. Check the provider's terms and the upstream site's rules.
 
 ```
 FELIX_PROXY=http://USER-country-sg-city-singapore-session-NAME:PASS@gw.example.com:8080
 ```
 
-Rules:
+Guidance:
 
 * Keep the username stable. The service looks for `-session-`.
-* Never use a rotating username. The ok.ru links carry the resolving IP, so a new
-  IP on the next request makes the cached link useless.
+* The resolved links can be tied to the egress IP. If your provider supports
+  sessions, keep the same session for resolving and streaming.
 
 ### Picking a sticky session name
 
@@ -85,8 +109,8 @@ Most providers put the session in the proxy username.
 
 ### Startup warnings
 
-The service checks `FELIX_PROXY` on boot. A bad value prints a warning and the
-server still starts. The password is never printed.
+The service checks `FELIX_PROXY` on boot. Invalid or unreachable proxy settings
+print a warning; the server still starts. The proxy password is not printed.
 
 | warning | meaning | what to do |
 |---|---|---|
@@ -99,19 +123,22 @@ server still starts. The password is never printed.
 | `username has no sticky session marker` | no `-session-` | add `-session-<name>` |
 | `host:port is not reachable as an HTTP proxy (...)` | a TCP test failed in 3 s | check host, port and network |
 
-The last warning is a real network test. The others only read the value.
+The last warning is a network test. The other checks inspect the configured
+value.
 
 ## Sizing
 
-Streaming is I/O bound.
+Streaming is I/O-bound. Treat these numbers as rough starting points and monitor
+your own traffic and bandwidth.
 
-* 1 vCPU and 1 GB RAM handles a handful of viewers.
-* Bandwidth is the limit, not CPU.
-* One 480p film is about 0.5-1.5 GB. One 1080p film is 2-3 GB.
-* Hand out `direct` links when the client does not need the server to relay.
+* CPU usage is usually lower than bandwidth usage.
+* Video sizes vary by content and quality; estimate storage and egress from your
+  own usage.
+* Direct CDN links avoid using your server as a byte relay, but can expire and
+  may be tied to the resolving network address.
 
 ## Health
 
 `GET /healthz` returns `200` and a small JSON body when the app is up. It does not
-call the site, so it stays green while the site is down. Use it for the container
-health check and for uptime monitors.
+call the site, so a healthy response does not guarantee upstream availability.
+Use it for the container health check and for uptime monitors.
