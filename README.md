@@ -4,7 +4,7 @@
 <div align="center">
     <a href="https://github.com/Exon101x/unofficial-felixporn-api/actions/workflows/ci.yml"><img src="https://github.com/Exon101x/unofficial-felixporn-api/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <img src="https://img.shields.io/badge/python-3.12-blue" alt="Python 3.12">
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT licence"></a>
+    <a href="https://github.com/Exon101x/unofficial-felixporn-api/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT licence"></a>
 </div>
 
 ---
@@ -14,7 +14,7 @@
 > [!IMPORTANT]
 > This is an unofficial and unaffiliated project. The site serves adult material.
 > Use it only where that is lawful for you, and never for private or non-consensual
-> content. Read [docs/CAUTION.md](docs/CAUTION.md) before you download or share
+> content. Read [docs/CAUTION.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/CAUTION.md) before you download or share
 > anything. No warranty is given.
 
 ---
@@ -47,7 +47,7 @@ curl -s localhost:8000/healthz
 ```
 
 Swagger UI: `http://<host>:8000/docs`. Settings and reverse proxy notes:
-[docs/DEPLOY.md](docs/DEPLOY.md).
+[docs/DEPLOY.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/DEPLOY.md).
 
 ## Use it as a package
 
@@ -127,7 +127,7 @@ felixdl download spilt-milk -q 1080 -o spilt.mp4
 | `GET` | `/healthz` | status, cache entries, key count |
 
 Auth: `X-API-Key`, `?key=`, or `Authorization: Bearer`. Full reference and client
-examples: [docs/API.md](docs/API.md).
+examples: [docs/API.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/API.md).
 
 ---
 
@@ -150,15 +150,15 @@ links carry a `srcIp=` stamp, so use a sticky session, never `-rotate`.
 
 | Page | What it covers |
 |---|---|
-| [docs/README.md](docs/README.md) | the index and the reading order |
-| [docs/CAUTION.md](docs/CAUTION.md) | lawful use, site rules, keys, proxies |
-| [docs/API.md](docs/API.md) | endpoints, auth, errors, client examples |
-| [docs/CLI.md](docs/CLI.md) | CLI commands, flags and sample screens |
-| [docs/DEPLOY.md](docs/DEPLOY.md) | Docker, systemd, nginx, settings, proxy |
-| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | each error and its fix |
-| [felixdl/cli.py](felixdl/cli.py) | terminal client: `status`, `resolve`, `search`, `download` |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | setup, checks, pull requests |
-| [CHANGELOG.md](CHANGELOG.md) | release history |
+| [docs/README.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/README.md) | the index and the reading order |
+| [docs/CAUTION.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/CAUTION.md) | lawful use, site rules, keys, proxies |
+| [docs/API.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/API.md) | endpoints, auth, errors, client examples |
+| [docs/CLI.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/CLI.md) | CLI commands, flags and sample screens |
+| [docs/DEPLOY.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/DEPLOY.md) | Docker, systemd, nginx, settings, proxy |
+| [docs/TROUBLESHOOTING.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/TROUBLESHOOTING.md) | each error and its fix |
+| [felixdl/cli.py](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/felixdl/cli.py) | terminal client: `status`, `resolve`, `search`, `download` |
+| [CONTRIBUTING.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/CONTRIBUTING.md) | setup, checks, pull requests |
+| [CHANGELOG.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/CHANGELOG.md) | release history |
 
 ---
 
@@ -174,13 +174,13 @@ links carry a `srcIp=` stamp, so use a sticky session, never `-rotate`.
 # Contributing
 
 Issues and pull requests are welcome. Setup, checks and the review steps are in
-[CONTRIBUTING.md](CONTRIBUTING.md).
+[CONTRIBUTING.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/CONTRIBUTING.md).
 
 ---
 
 # License
 
-This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file.
+This project is licensed under the **MIT License**. See the [LICENSE](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/LICENSE) file.
 
 MIT fits this project. It is a small, self-hosted tool, and each person runs it for
 themselves. The licence is short, GitHub detects it, and it asks little of a hobby
@@ -194,4 +194,4 @@ licence model. This API is neither.
 > [!CAUTION]
 > MIT is not copyleft. If you host a changed version, you do not have to publish
 > your changes. It gives no right to the video content, and it comes with no
-> warranty. For content rules, read [docs/CAUTION.md](docs/CAUTION.md).
+> warranty. For content rules, read [docs/CAUTION.md](https://github.com/Exon101x/unofficial-felixporn-api/blob/main/docs/CAUTION.md).
