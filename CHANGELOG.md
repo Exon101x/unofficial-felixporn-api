@@ -2,30 +2,19 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
-
-### Added
-
-* The code is now an installable Python package, `felixdl`. Install it with
-  `pip install felixdl`, or `pip install felixdl[server]` to run the API too.
-* `felixdl.resolve()` and `felixdl.resolve_sync()` turn a page URL, slug or id
-  into a `VideoInfo` object in your own code.
-* `felixdl` console command: guided download plus `status`, `resolve`, `search`
-  and `download`. The old `python scripts/cli.py` command is gone; `felixdl`
-  replaces it.
-
-### Changed
-
-* The `app/` folder is now `felixdl/`. Start the API with
-  `uvicorn felixdl.main:app`.
-* The CLI and its UI helpers moved from `scripts/` into `felixdl/`.
-
 ## 1.0.0
 
 First public release.
 
 ### Added
 
+* The code is an installable Python package, `felixdl`. Install it with
+  `pip install felixdl`, or `pip install felixdl[server]` to run the API too.
+* `felixdl.resolve()` and `felixdl.resolve_sync()` turn a page URL, slug or id
+  into a `VideoInfo` object in your own code.
+* `felixdl` console command: guided download plus `status`, `resolve`, `search`
+  and `download`. Run `felixdl` with no command to start the guided flow, or
+  `felixdl -h` for all options.
 * `GET /api/resolve` for page URLs, slugs and numeric ids.
 * `POST /api/resolve/batch` for up to `FELIX_MAX_BATCH` URLs.
 * `GET /api/browse` for the latest videos and for search.
@@ -42,8 +31,8 @@ First public release.
 * Clear `502` answers for proxy and network errors.
 * `scripts/selftest.py`: 46 checks over crypto, resolve, the encrypted path, a
   Range round trip, stale-link recovery, batch and browse.
-* `scripts/cli.py`: `resolve`, `search`, `download`.
-* `scripts/ui.py`: a terminal UI template with banner, key/value block, table,
+* `felixdl/cli.py`: `resolve`, `search`, `download` and `status`.
+* `felixdl/ui.py`: a terminal UI template with banner, key/value block, table,
   progress bar, spinner and message helpers. No extra package. Colour follows
   `NO_COLOR` and `FORCE_COLOR`, and the box drawing falls back to ASCII.
 * CLI faces: card and quality table on `resolve`, table on `search`, live bar
@@ -51,5 +40,13 @@ First public release.
 * Docker, docker compose, systemd unit and nginx example. The image runs as an
   unprivileged user (uid 10001), not as root. The container healthcheck still
   works.
-* GitHub Actions workflow: install requirements, compile `app` and `scripts`, then
-  build the Docker image, start it, check it is not root and wait for `/healthz`.
+* GitHub Actions workflow: install requirements, compile `felixdl` and `scripts`,
+  then build the Docker image, start it, check it is not root and wait for
+  `/healthz`.
+
+### Changed
+
+* The `app/` folder is now `felixdl/`. Start the API with
+  `uvicorn felixdl.main:app`.
+* The CLI and its UI helpers moved from `scripts/` into `felixdl/`. The old
+  `python scripts/cli.py` command is gone; `felixdl` replaces it.
