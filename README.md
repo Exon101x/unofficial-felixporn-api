@@ -30,7 +30,7 @@
 | **Cache** | Links live about 6 hours, never past the CDN expiry; a dead link costs one re-resolve |
 | **Auth and limits** | Per-key API key auth and a per-minute rate limit |
 | **CLI** | Guided download (paste link, pick quality) plus `status`, `resolve`, `search`, `download` |
-| **UI template** | `scripts/ui.py`, a reusable terminal look with no extra package |
+| **UI template** | `felixdl/ui.py`, a reusable terminal look with no extra package |
 | **Deploy** | Docker, docker compose, systemd and nginx examples |
 | **Tests** | `scripts/selftest.py`: 46 checks over crypto, resolve, Range and cache recovery |
 
@@ -48,6 +48,37 @@ curl -s localhost:8000/healthz
 
 Swagger UI: `http://<host>:8000/docs`. Settings and reverse proxy notes:
 [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## Use it as a package
+
+```bash
+pip install felixdl              # the resolver only
+pip install felixdl[server]      # resolver + FastAPI server
+```
+
+```python
+import asyncio
+from felixdl import resolve
+
+info = asyncio.run(resolve("spilt-milk"))
+print(info.title)
+for quality in info.qualities:
+    print(quality.label, quality.cdn_url)
+```
+
+`resolve_sync()` is the blocking version. For many calls, keep one client:
+
+```python
+from felixdl import Resolver
+
+resolver = Resolver()
+try:
+    info = await resolver.resolve("spilt-milk")
+finally:
+    await resolver.aclose()
+```
+
+Set `FELIX_PROXY` in the environment for a sticky outbound proxy.
 
 ---
 
@@ -68,14 +99,15 @@ curl -s -H "X-API-Key: $KEY" -H "Range: bytes=0-1048575" \
 ```
 
 > [!NOTE]
-> A small CLI ships with the repo. Run `python scripts/cli.py` with no command for a
-> guided download, or `python scripts/cli.py -h` for all options.
+> `pip install felixdl` adds the `felixdl` command. Run `felixdl` with no command
+> for a guided download, or `felixdl -h` for all options. It talks to a running
+> API, so set `FELIX_API_URL` and `FELIX_API_KEY` first.
 
 ```bash
 export FELIX_API_URL=http://localhost:8000 FELIX_API_KEY=YOUR_KEY
-python scripts/cli.py status
-python scripts/cli.py resolve spilt-milk
-python scripts/cli.py download spilt-milk -q 1080 -o spilt.mp4
+felixdl status
+felixdl resolve spilt-milk
+felixdl download spilt-milk -q 1080 -o spilt.mp4
 ```
 
 `status` reads `/healthz` and needs no key. `download` picks the best quality when
@@ -124,7 +156,7 @@ links carry a `srcIp=` stamp, so use a sticky session, never `-rotate`.
 | [docs/CLI.md](docs/CLI.md) | CLI commands, flags and sample screens |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Docker, systemd, nginx, settings, proxy |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | each error and its fix |
-| [scripts/cli.py](scripts/cli.py) | terminal client: `status`, `resolve`, `search`, `download` |
+| [felixdl/cli.py](felixdl/cli.py) | terminal client: `status`, `resolve`, `search`, `download` |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | setup, checks, pull requests |
 | [CHANGELOG.md](CHANGELOG.md) | release history |
 
