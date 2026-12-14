@@ -24,8 +24,8 @@ import httpx
 
 sys.path.insert(0, ".")
 
-from app import main as api                            # noqa: E402
-from app.resolver import NotFound, Quality, _GEN_MP4, kvs_decrypt  # noqa: E402
+from felixdl import main as api                         # noqa: E402
+from felixdl.resolver import NotFound, Quality, _GEN_MP4, kvs_decrypt  # noqa: E402
 
 KEY = "selftest-key"
 api.settings.api_keys = [KEY]
