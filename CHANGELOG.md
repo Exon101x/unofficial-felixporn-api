@@ -2,6 +2,20 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.0.1
+
+### Added
+
+* The `release` workflow publishes the wheel and sdist to PyPI on a `v*` tag
+  push. It reads a PyPI API token from the `PYPI_API_TOKEN` secret.
+* The workflow stops before the build when the pushed tag does not match
+  `version` in `pyproject.toml`, so an old version cannot reach PyPI.
+
+### Changed
+
+* `CONTRIBUTING.md` has a Release section: bump the version, push the tag,
+  check that the tag matches the version, and set `PYPI_API_TOKEN`.
+
 ## 1.0.0
 
 First public release.
