@@ -48,6 +48,19 @@ failure.
 * Never log a proxy URL or an API key. Warnings print the host and the port only.
 * When you change behaviour, update `README.md` and the matching page in `docs/`.
 
+## Release
+
+1. Bump `version` in `pyproject.toml` and add a `CHANGELOG.md` entry.
+2. Commit and push a tag that matches the version, for example `v1.0.1`.
+3. The `release` workflow builds the wheel and sdist, checks them, attaches them
+   to the GitHub release and publishes them to PyPI.
+
+The tag must match the version exactly: tag `v1.0.1` for version `1.0.1`. The
+workflow stops when they differ, so an old version cannot reach PyPI.
+
+Publishing needs the `PYPI_API_TOKEN` secret in the repo: Settings → Secrets and
+variables → Actions → New repository secret. Use a PyPI API token as the value.
+
 ## Pull requests
 
 1. One topic per pull request.
