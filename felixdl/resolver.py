@@ -14,9 +14,9 @@ B. Plaintext signed token (older markup)
    quality; GET it without following redirects -> 302 to a CDN URL with its own expiry.
 
 The CDN URL is the thing we actually stream. Resolving it on the server (and caching
- the result) is what keeps client IPs out of the picture. Note that the ok.ru links
- carry a `srcIp=` stamp, so the resolving server must keep **one** egress IP while the
- link lives (use a sticky outbound proxy, not a rotating one).
+the result) is what keeps client IPs out of the picture. Note that the ok.ru links
+carry a `srcIp=` stamp, so the resolving server must keep **one** egress IP while the
+link lives (use a sticky outbound proxy, not a rotating one).
 """
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ QUALITY_FIELDS = (
     ("video_alt_url2", "video_alt_url2_text"),
 )
 
-_FLASHVARS = re.compile(r"var\s+flashvars\s*=\s*\{(.*?)\};", re.S)
+_FLASHVARS = re.compile(r"var\s+flashvars\s*=\s*\{(.*?)\}\;", re.S)
 _PAIR = re.compile(r"(\w+)\s*:\s*'((?:[^'\\]|\\.)*)'")
 _CANONICAL = re.compile(r'<link[^>]+rel="canonical"[^>]+href="([^"]+)"', re.I)
 _OG = re.compile(r'<meta[^>]+property="og:(title|image|description)"[^>]+content="([^"]*)"', re.I)
