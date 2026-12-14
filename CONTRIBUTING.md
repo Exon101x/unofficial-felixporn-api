@@ -16,13 +16,13 @@ Without `start.sh`:
 
 ```bash
 export FELIX_API_KEYS=$(openssl rand -hex 24)
-.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+.venv/bin/uvicorn felixdl.main:app --host 0.0.0.0 --port 8000
 ```
 
 ## Check before you push
 
 ```bash
-python -m compileall -q app scripts     # what CI runs
+python -m compileall -q felixdl scripts # what CI runs
 .venv/bin/python scripts/selftest.py    # full flow against the live site
 ```
 
@@ -33,15 +33,15 @@ failure.
 
 | file | job |
 |---|---|
-| `app/main.py` | routes, cache keys, the Range pipe, proxy warnings |
-| `app/resolver.py` | page fetch, encrypted payload, ok.ru lookup, listing parser |
-| `app/security.py` | API keys and the per-key rate limit |
-| `app/cache.py` | TTL + LRU cache |
-| `app/config.py` | every environment setting |
+| `felixdl/main.py` | routes, cache keys, the Range pipe, proxy warnings |
+| `felixdl/resolver.py` | page fetch, encrypted payload, ok.ru lookup, listing parser |
+| `felixdl/security.py` | API keys and the per-key rate limit |
+| `felixdl/cache.py` | TTL + LRU cache |
+| `felixdl/config.py` | every environment setting |
 
 ## Rules of thumb
 
-* Keep the upstream in one place: `app/resolver.py`.
+* Keep the upstream in one place: `felixdl/resolver.py`.
 * Do not close the shared HTTP client on a retry. Other requests may be streaming
   through it. Clear the cookies instead (`reset_session`).
 * A dead upstream link must cost one retry, not a `500`.
