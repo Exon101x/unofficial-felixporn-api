@@ -29,6 +29,6 @@ Also at the repo root:
 ## Checks
 
 ```bash
-python -m compileall -q app scripts     # syntax, same as CI
+python -m compileall -q felixdl scripts # syntax, same as CI
 .venv/bin/python scripts/selftest.py    # full flow against the live site
 ```
