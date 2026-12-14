@@ -26,7 +26,7 @@
 |---|---|
 | **Resolve** | A page URL, a slug or a numeric id becomes stream and download links |
 | **Qualities** | 480p to 2160p, best last, straight from the ok.ru mirror |
-| **Byte pipe** | `Range` and `HEAD` work, so players seek and downloads resume |
+| **Byte pipe** | `Range` and `HEAD` work, including `416` for unsatisfiable ranges, so players seek and downloads resume |
 | **Batch and browse** | Up to `FELIX_MAX_BATCH` URLs at once, plus latest videos and search |
 | **Cache** | Links live about 6 hours, never past the CDN expiry; a dead link costs one re-resolve |
 | **Auth and limits** | Per-key API key auth and a per-minute rate limit |
@@ -109,10 +109,12 @@ export FELIX_API_URL=http://localhost:8000 FELIX_API_KEY=YOUR_KEY
 felixdl status
 felixdl resolve spilt-milk
 felixdl download spilt-milk -q 1080 -o spilt.mp4
+felixdl download spilt-milk --limit 1048576 -o sample.mp4
 ```
 
 `status` reads `/healthz` and needs no key. `download` picks the best quality when
-`-q` is missing and shows a live bar with size and speed.
+`-q` is missing and shows a live bar with size and speed. `--limit N` stops at
+at most `N` bytes and leaves a partial file; omit it (or use `0`) for no limit.
 
 ---
 
@@ -167,7 +169,8 @@ links carry a `srcIp=` stamp, so use a sticky session, never `-rotate`.
 
 * Cached links live about 6 hours, never past their own `expires`.
 * A dead link costs one re-resolve, not a `500`.
-* Failures: `401` key, `404` video, `429` rate limit, `502` upstream refused.
+* Failures: `401` key, `404` video, `416` unsatisfiable byte range, `429` rate
+  limit, `502` upstream refused.
 * A second call for the same video is fast and does not touch the site.
 
 ---

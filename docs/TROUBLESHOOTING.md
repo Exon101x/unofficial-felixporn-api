@@ -27,6 +27,7 @@ curl -s -H "X-API-Key: $KEY" "http://localhost:8000/api/resolve?url=spilt-milk" 
 | `502 upstream sent 'text/html' instead of a video` | the CDN answered a dead link with an error page | retry; if it stays, the video is gone |
 | `404` for `1234` quality | that quality is not offered | use a label from `/api/resolve` |
 | `400` for the identifier | the name is not `<id>-<quality>.mp4` | copy `stream_url` from `/api/resolve` |
+| `416 Range Not Satisfiable` | the requested byte range is outside the video | request a range within the resource size; check `Content-Range: bytes */<size>` |
 | playback starts, then stops | the client lost the link, or the server restarted | start the range again; links live for hours |
 
 ## Proxy warnings at boot

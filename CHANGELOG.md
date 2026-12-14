@@ -2,6 +2,21 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Fixed
+
+* Forward unsatisfiable byte-range responses (`416`) instead of treating them
+  as failed CDN links, and follow redirects when opening CDN streams.
+* Ensure CLI download limits cap the file at the requested byte count, and
+  reject negative limits.
+* Include a zero `count` when a browse page does not exist.
+
+### Documentation
+
+* Document byte-range failures and the CLI download limit in the README and
+  focused API, CLI and troubleshooting guides.
+
 ## 1.0.1
 
 ### Added

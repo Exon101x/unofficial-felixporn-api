@@ -92,6 +92,9 @@ curl -s -H "X-API-Key: $KEY" -H "Range: bytes=0-1048575" \
 * Leave out the quality (`/api/stream/5947.mp4`) and you get the best one.
 * Override with `?quality=1080`.
 * The identifier must be `<digits>` or `<digits>-<144..2160>`.
+* If the requested range is outside the resource, the upstream `416 Range Not
+  Satisfiable` response and its `Content-Range: bytes */<size>` header are
+  forwarded.
 
 ## `GET /api/download/<id>-<quality>.mp4`
 
