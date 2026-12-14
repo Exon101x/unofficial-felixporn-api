@@ -13,10 +13,13 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import secrets
+import sqlite3
 import time
 import urllib.parse
 from contextlib import asynccontextmanager
-from typing import Any, AsyncIterator
+from datetime import date
+from typing import Any, AsyncIterator, Literal
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -26,11 +29,21 @@ from starlette.background import BackgroundTask
 from .cache import TTLCache
 from .config import settings
 from .resolver import NotFound, Resolver, UpstreamError, VideoInfo, _normalise_target
-from .security import all_keys, match_key, require_key, require_key_stream
+from . import storage
+from .security import (
+    all_keys,
+    key_owner,
+    match_key,
+    require_admin_key,
+    require_key,
+    require_key_stream,
+)
 from .web import UI_HTML
 
 resolver = Resolver()
 cache = TTLCache(settings.max_cache_entries)
+_started_at = time.time()
+_metrics: dict[str, dict[str, Any]] = {}
 
 
 @asynccontextmanager
@@ -54,6 +67,25 @@ app = FastAPI(
     ),
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def collect_metrics(request: Request, call_next):
+    status_code = 500
+    started = time.perf_counter()
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        return response
+    finally:
+        path = request.url.path
+        if path.startswith("/api/") and not path.startswith("/api/admin/") and path != "/api/metrics":
+            route = request.scope.get("route")
+            label = getattr(route, "path", None) or "<unmatched>"
+            entry = _metrics.setdefault(label, {"requests": 0, "statuses": {}, "total_ms": 0.0})
+            entry["requests"] += 1
+            entry["statuses"][str(status_code)] = entry["statuses"].get(str(status_code), 0) + 1
+            entry["total_ms"] += (time.perf_counter() - started) * 1000
 
 
 @app.exception_handler(httpx.ProxyError)
@@ -184,7 +216,10 @@ async def root() -> dict[str, Any]:
         "endpoints": [
             "GET /api/resolve?url=<video page | slug | id>",
             "POST /api/resolve/batch {urls:[...]}",
-            "GET /api/browse?page=1&q=optional",
+            "GET /api/browse?page=1&q=optional&category=&tag=",
+            "GET/POST /api/playlists",
+            "GET/POST/DELETE /api/favorites",
+            "GET /api/metrics  (admin)",
             "GET /api/stream/<id>-<quality>.mp4  (Range supported)",
             "GET /api/download/<id>-<quality>.mp4",
             "GET /ui  (browser interface)",
@@ -238,7 +273,175 @@ async def delete_browser_session(request: Request) -> Response:
 
 @app.get("/healthz", include_in_schema=False)
 async def healthz() -> dict[str, Any]:
-    return {"status": "ok", "cache_entries": await cache.size(), "keys": len(all_keys())}
+    return {
+        "status": "ok",
+        "cache_entries": await cache.size(),
+        "keys": len(all_keys()) + storage.managed_key_count(),
+    }
+
+
+@app.get("/api/metrics", summary="Request metrics (admin only)")
+async def api_metrics(_admin: None = Depends(require_admin_key)) -> dict[str, Any]:
+    return {
+        "uptime_seconds": int(time.time() - _started_at),
+        "routes": {
+            route: {
+                **values,
+                "average_ms": round(values["total_ms"] / values["requests"], 2),
+                "total_ms": round(values["total_ms"], 2),
+            }
+            for route, values in sorted(_metrics.items())
+        },
+    }
+
+
+@app.get("/api/admin/keys", summary="List managed API keys")
+async def api_list_keys(_admin: None = Depends(require_admin_key)) -> dict[str, Any]:
+    return {"keys": storage.list_managed_keys()}
+
+
+@app.post("/api/admin/keys", summary="Create a managed API key", status_code=201)
+async def api_create_key(
+    payload: dict[str, Any],
+    _admin: None = Depends(require_admin_key),
+) -> dict[str, Any]:
+    name = str(payload.get("name", "")).strip()
+    if not name or len(name) > 64 or not re.fullmatch(r"[A-Za-z0-9 _.-]+", name):
+        raise HTTPException(status_code=400, detail="name must be 1-64 letters, digits, spaces, dots, _ or -")
+    rate_limit = payload.get("rate_limit", settings.rate_limit_per_min)
+    if isinstance(rate_limit, bool) or not isinstance(rate_limit, int) or rate_limit < 0:
+        raise HTTPException(status_code=400, detail="rate_limit must be a non-negative integer")
+    secret = "fx_" + secrets.token_urlsafe(32)
+    try:
+        metadata = storage.create_managed_key(name, secret, rate_limit)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="a key with that name already exists") from exc
+    return {"ok": True, **metadata, "key": secret}
+
+
+@app.delete("/api/admin/keys/{name}", summary="Revoke a managed API key")
+async def api_delete_key(
+    name: str,
+    _admin: None = Depends(require_admin_key),
+) -> dict[str, bool]:
+    if not storage.delete_managed_key(name):
+        raise HTTPException(status_code=404, detail="managed API key not found")
+    return {"ok": True}
+
+
+@app.get("/api/playlists", summary="List this API key's playlists")
+async def api_list_playlists(key: str = Depends(require_key)) -> dict[str, Any]:
+    return {"playlists": storage.list_playlists(key_owner(key))}
+
+
+@app.post("/api/playlists", summary="Create a playlist", status_code=201)
+async def api_create_playlist(
+    payload: dict[str, Any],
+    key: str = Depends(require_key),
+) -> dict[str, Any]:
+    name = str(payload.get("name", "")).strip()
+    if not name or len(name) > 64:
+        raise HTTPException(status_code=400, detail="name must be 1-64 characters")
+    try:
+        playlist = storage.create_playlist(key_owner(key), name)
+    except sqlite3.IntegrityError as exc:
+        raise HTTPException(status_code=409, detail="a playlist with that name already exists") from exc
+    return {"ok": True, **playlist}
+
+
+@app.get("/api/playlists/{playlist_id}", summary="Get a playlist and its videos")
+async def api_get_playlist(
+    playlist_id: str,
+    key: str = Depends(require_key),
+) -> dict[str, Any]:
+    result = storage.playlist(key_owner(key), playlist_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="playlist not found")
+    return result
+
+
+@app.delete("/api/playlists/{playlist_id}", summary="Delete a playlist")
+async def api_delete_playlist(
+    playlist_id: str,
+    key: str = Depends(require_key),
+) -> dict[str, bool]:
+    if not storage.delete_playlist(key_owner(key), playlist_id):
+        raise HTTPException(status_code=404, detail="playlist not found or is protected")
+    return {"ok": True}
+
+
+@app.post("/api/playlists/{playlist_id}/items", summary="Add a video to a playlist")
+async def api_add_playlist_item(
+    playlist_id: str,
+    request: Request,
+    payload: dict[str, Any],
+    key: str = Depends(require_key),
+) -> dict[str, Any]:
+    target = payload.get("target")
+    if not isinstance(target, str) or not target.strip():
+        raise HTTPException(status_code=400, detail="body must include a non-empty target")
+    owner = key_owner(key)
+    if storage.playlist(owner, playlist_id) is None:
+        raise HTTPException(status_code=404, detail="playlist not found")
+    try:
+        info = await get_info(target)
+    except NotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except UpstreamError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    if not storage.add_playlist_item(owner, playlist_id, info.to_dict(_public_base(request))):
+        raise HTTPException(status_code=404, detail="playlist not found")
+    return {"ok": True, "id": info.id, "title": info.title}
+
+
+@app.delete("/api/playlists/{playlist_id}/items/{video_id}", summary="Remove a video from a playlist")
+async def api_remove_playlist_item(
+    playlist_id: str,
+    video_id: str,
+    key: str = Depends(require_key),
+) -> dict[str, bool]:
+    if not storage.remove_playlist_item(key_owner(key), playlist_id, video_id):
+        raise HTTPException(status_code=404, detail="playlist not found")
+    return {"ok": True}
+
+
+@app.get("/api/favorites", summary="List favorites")
+async def api_favorites(key: str = Depends(require_key)) -> dict[str, Any]:
+    owner = key_owner(key)
+    favorites = storage.get_or_create_favorites(owner)
+    return storage.playlist(owner, favorites["id"]) or {**favorites, "items": []}
+
+
+@app.post("/api/favorites", summary="Add a video to favorites")
+async def api_add_favorite(
+    request: Request,
+    payload: dict[str, Any],
+    key: str = Depends(require_key),
+) -> dict[str, Any]:
+    target = payload.get("target")
+    if not isinstance(target, str) or not target.strip():
+        raise HTTPException(status_code=400, detail="body must include a non-empty target")
+    try:
+        info = await get_info(target)
+    except NotFound as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except UpstreamError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    owner = key_owner(key)
+    favorites = storage.get_or_create_favorites(owner)
+    storage.add_playlist_item(owner, favorites["id"], info.to_dict(_public_base(request)))
+    return {"ok": True, "id": info.id, "title": info.title}
+
+
+@app.delete("/api/favorites/{video_id}", summary="Remove a video from favorites")
+async def api_remove_favorite(
+    video_id: str,
+    key: str = Depends(require_key),
+) -> dict[str, bool]:
+    owner = key_owner(key)
+    favorites = storage.get_or_create_favorites(owner)
+    storage.remove_playlist_item(owner, favorites["id"], video_id)
+    return {"ok": True}
 
 
 @app.get("/api/resolve", summary="Resolve a video page to CDN links + proxy links")
@@ -262,10 +465,16 @@ async def api_resolve_batch(
     payload: dict[str, Any],
     _key: str = Depends(require_key),
 ) -> JSONResponse:
-    urls = payload.get("urls") or []
+    urls = payload.get("urls")
     if not isinstance(urls, list) or not urls:
         raise HTTPException(status_code=400, detail="body must be {\"urls\": [\"...\"]}")
-    urls = urls[: settings.max_batch]
+    if any(not isinstance(url, str) or not url.strip() for url in urls):
+        raise HTTPException(status_code=400, detail="each URL must be a non-empty string")
+    if len(urls) > settings.max_batch:
+        raise HTTPException(
+            status_code=413,
+            detail=f"batch contains {len(urls)} URLs; maximum is {settings.max_batch}",
+        )
     base = _public_base(request)
     gate = asyncio.Semaphore(5)
 
@@ -279,7 +488,7 @@ async def api_resolve_batch(
             except Exception as exc:  # noqa: BLE001 - report, don't kill the batch
                 return {"url": u, "ok": False, "error": f"{type(exc).__name__}: {exc}"}
 
-    results = await asyncio.gather(*(one(str(u)) for u in urls))
+    results = await asyncio.gather(*(one(u) for u in urls))
     return JSONResponse({"ok": True, "count": len(results), "results": results})
 
 
@@ -287,15 +496,71 @@ async def api_resolve_batch(
 async def api_browse(
     page: int = Query(1, ge=1, le=50),
     q: str | None = Query(None, description="search term"),
+    category: str | None = Query(None, max_length=80),
+    tag: str | None = Query(None, max_length=80),
+    duration_min: int | None = Query(None, ge=0),
+    duration_max: int | None = Query(None, ge=0),
+    uploaded_after: date | None = Query(None),
+    uploaded_before: date | None = Query(None),
+    sort: Literal["newest", "oldest", "title", "duration"] = Query("newest"),
+    limit: int = Query(20, ge=1, le=50),
     _key: str = Depends(require_key),
 ) -> JSONResponse:
+    if duration_min is not None and duration_max is not None and duration_min > duration_max:
+        raise HTTPException(status_code=400, detail="duration_min must not exceed duration_max")
+    if uploaded_after is not None and uploaded_before is not None and uploaded_after > uploaded_before:
+        raise HTTPException(status_code=400, detail="uploaded_after must not be later than uploaded_before")
     try:
         data = await resolver.browse(page=page, query=q)
     except NotFound as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except UpstreamError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    return JSONResponse({"ok": True, **data})
+    items = data["items"]
+    if category:
+        wanted = category.casefold()
+        items = [item for item in items if any(wanted == value.casefold() for value in item.get("categories", []))]
+    if tag:
+        wanted = tag.casefold()
+        items = [item for item in items if any(wanted == value.casefold() for value in item.get("tags", []))]
+    if duration_min is not None:
+        items = [item for item in items if item.get("duration_seconds") is not None and item["duration_seconds"] >= duration_min]
+    if duration_max is not None:
+        items = [item for item in items if item.get("duration_seconds") is not None and item["duration_seconds"] <= duration_max]
+    if uploaded_after is not None:
+        items = [
+            item for item in items
+            if item.get("uploaded_at") and date.fromisoformat(item["uploaded_at"][:10]) >= uploaded_after
+        ]
+    if uploaded_before is not None:
+        items = [
+            item for item in items
+            if item.get("uploaded_at") and date.fromisoformat(item["uploaded_at"][:10]) <= uploaded_before
+        ]
+    if sort == "oldest":
+        items.sort(key=lambda item: item.get("uploaded_at") or "9999-12-31")
+    elif sort == "title":
+        items.sort(key=lambda item: item.get("title", "").casefold())
+    elif sort == "duration":
+        items.sort(
+            key=lambda item: (
+                item.get("duration_seconds") is None,
+                item.get("duration_seconds") or 0,
+            )
+        )
+    filtered_count = len(items)
+    items = items[:limit]
+    return JSONResponse(
+        {
+            "ok": True,
+            **data,
+            "count": filtered_count,
+            "returned": len(items),
+            "items": items,
+            "limit": limit,
+            "next_page": page + 1 if data["items"] and page < 50 else None,
+        }
+    )
 
 
 # byte routes
@@ -401,8 +666,10 @@ async def _pipe(ident: str, request: Request, quality_override: str | None, atta
     headers["cache-control"] = "private, max-age=3600"
 
     if head:
-        await upstream.aclose()
-        release_slot()
+        try:
+            await upstream.aclose()
+        finally:
+            release_slot()
         return Response(status_code=upstream.status_code, headers=headers)
 
     async def body() -> AsyncIterator[bytes]:
@@ -410,8 +677,10 @@ async def _pipe(ident: str, request: Request, quality_override: str | None, atta
             async for chunk in upstream.aiter_bytes(64 * 1024):
                 yield chunk
         finally:
-            await upstream.aclose()
-            release_slot()
+            try:
+                await upstream.aclose()
+            finally:
+                release_slot()
 
     return StreamingResponse(
         body(),

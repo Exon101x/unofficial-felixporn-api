@@ -13,6 +13,9 @@ UI_HTML = """<!doctype html>
     h1 { margin-bottom: .3rem; }
     p { color: #b6bdcc; }
     form, section { background: #1a1f2a; border: 1px solid #303849; border-radius: 12px; padding: 1.2rem; margin: 1rem 0; }
+    .row { display: flex; gap: .6rem; align-items: end; }
+    .row > * { flex: 1; }
+    #collections li { margin: .6rem 0; overflow-wrap: anywhere; }
     label { display: block; font-weight: 600; margin: .8rem 0 .35rem; }
     input, select, button { box-sizing: border-box; font: inherit; border-radius: 7px; padding: .7rem; }
     input, select { width: 100%; color: inherit; background: #10131a; border: 1px solid #465169; }
@@ -47,7 +50,55 @@ UI_HTML = """<!doctype html>
     <label for="quality">Quality</label>
     <select id="quality"></select>
     <video id="player" controls playsinline preload="none"></video>
-    <p><a id="download">Download this quality</a></p>
+    <p><a id="download">Download this quality</a>
+       <button id="favorite" class="secondary" type="button">Add to favorites</button>
+       <button id="addToPlaylist" class="secondary" type="button">Add to playlist</button></p>
+  </section>
+  <section id="browse" hidden>
+    <h2>Browse and filter</h2>
+    <form id="browseForm">
+      <label for="browseQuery">Search</label>
+      <input id="browseQuery" placeholder="Search videos">
+      <div class="row">
+        <div><label for="browseCategory">Category</label><input id="browseCategory"></div>
+        <div><label for="browseTag">Tag</label><input id="browseTag"></div>
+      </div>
+      <div class="row">
+        <div><label for="durationMin">Min duration (seconds)</label><input id="durationMin" type="number" min="0"></div>
+        <div><label for="durationMax">Max duration (seconds)</label><input id="durationMax" type="number" min="0"></div>
+      </div>
+      <div class="row">
+        <div><label for="uploadedAfter">Uploaded after</label><input id="uploadedAfter" type="date"></div>
+        <div><label for="uploadedBefore">Uploaded before</label><input id="uploadedBefore" type="date"></div>
+      </div>
+      <label for="browseSort">Sort this page</label>
+      <select id="browseSort">
+        <option value="newest">Newest first</option>
+        <option value="oldest">Oldest first</option>
+        <option value="title">Title</option>
+        <option value="duration">Duration</option>
+      </select>
+      <button>Search / browse</button>
+    </form>
+    <p id="browsePage"></p>
+    <button id="browsePrevious" class="secondary" type="button" disabled>Previous page</button>
+    <button id="browseNext" class="secondary" type="button" disabled>Next page</button>
+    <ul id="browseItems"></ul>
+  </section>
+  <section id="library" hidden>
+    <h2>Your library</h2>
+    <div class="row">
+      <div>
+        <label for="playlistName">New playlist</label>
+        <input id="playlistName" maxlength="64" placeholder="Playlist name">
+      </div>
+      <button id="createPlaylist" type="button">Create</button>
+    </div>
+    <label for="playlistSelect">Playlist</label>
+    <select id="playlistSelect"></select>
+    <button id="deletePlaylist" class="secondary" type="button" disabled>Delete playlist</button>
+    <button id="showFavorites" class="secondary" type="button">Show favorites</button>
+    <ul id="collections"></ul>
   </section>
 </main>
 <script>
@@ -57,12 +108,107 @@ UI_HTML = """<!doctype html>
   const result = document.querySelector("#result");
   const player = document.querySelector("#player");
   const qualitySelect = document.querySelector("#quality");
+  const library = document.querySelector("#library");
+  const browseSection = document.querySelector("#browse");
+  const playlistSelect = document.querySelector("#playlistSelect");
+  const collections = document.querySelector("#collections");
+  const browseItems = document.querySelector("#browseItems");
   let video = null;
+  let favorites = false;
+  let browsePage = 1;
+  let browseHasNext = false;
 
   function showSignedIn(signedIn) {
     login.hidden = signedIn;
     resolveForm.hidden = !signedIn;
+    library.hidden = !signedIn;
+    browseSection.hidden = !signedIn;
     message.textContent = signedIn ? "Signed in. Your API key stays in a protected, browser-session cookie." : "";
+    if (signedIn) {
+      refreshPlaylists();
+    } else {
+      video = null;
+      player.removeAttribute("src");
+      player.load();
+      result.hidden = true;
+      collections.replaceChildren();
+      browseItems.replaceChildren();
+      playlistSelect.replaceChildren();
+    }
+  }
+
+  async function api(path, options = {}) {
+    const response = await fetch(path, options);
+    if (!response.ok) {
+      if (response.status === 401) showSignedIn(false);
+      await responseError(response);
+    }
+    return response.status === 204 ? null : response.json();
+  }
+
+  async function refreshPlaylists(preferredId = null) {
+    try {
+      const data = await api("/api/playlists");
+      const currentId = preferredId || playlistSelect.value;
+      playlistSelect.replaceChildren();
+      for (const item of data.playlists) {
+        const option = document.createElement("option");
+        option.value = item.id;
+        option.textContent = `${item.name} (${item.item_count})`;
+        option.dataset.name = item.name;
+        playlistSelect.append(option);
+      }
+      if (currentId && data.playlists.some((item) => item.id === currentId)) {
+        playlistSelect.value = currentId;
+      }
+      document.querySelector("#deletePlaylist").disabled =
+        !playlistSelect.selectedOptions.length || playlistSelect.selectedOptions[0].dataset.name === "Favorites";
+      if (data.playlists.length) await showPlaylist();
+      else collections.replaceChildren();
+    } catch (error) {
+      message.textContent = error.message;
+    }
+  }
+
+  async function showPlaylist() {
+    if (!playlistSelect.value) return;
+    favorites = false;
+    const data = await api(`/api/playlists/${encodeURIComponent(playlistSelect.value)}`);
+    renderItems(data.items);
+  }
+
+  function renderItems(items) {
+    collections.replaceChildren();
+    for (const item of items) {
+      const li = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = item.page_url;
+      link.textContent = item.title;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "secondary";
+      remove.textContent = "Remove";
+      remove.addEventListener("click", async () => {
+        const route = favorites ? `/api/favorites/${item.video_id}` :
+          `/api/playlists/${encodeURIComponent(playlistSelect.value)}/items/${item.video_id}`;
+        try {
+          await api(route, {method: "DELETE"});
+          if (favorites) await showFavorites();
+          else {
+            await showPlaylist();
+            await refreshPlaylists();
+          }
+        } catch (error) { message.textContent = error.message; }
+      });
+      li.append(link, " ", remove);
+      collections.append(li);
+    }
+  }
+
+  async function showFavorites() {
+    favorites = true;
+    const data = await api("/api/favorites");
+    renderItems(data.items);
   }
 
   async function responseError(response) {
@@ -103,12 +249,7 @@ UI_HTML = """<!doctype html>
     message.textContent = "Resolving video…";
     try {
       const params = new URLSearchParams({url: document.querySelector("#target").value});
-      const response = await fetch(`/api/resolve?${params}`);
-      if (!response.ok) {
-        if (response.status === 401) showSignedIn(false);
-        await responseError(response);
-      }
-      video = await response.json();
+      video = await api(`/api/resolve?${params}`);
       document.querySelector("#title").textContent = video.title;
       document.querySelector("#details").textContent =
         `${video.slug || video.id} · ID ${video.id}`;
@@ -140,6 +281,115 @@ UI_HTML = """<!doctype html>
     download.download = `${video.slug || video.id}-${quality.label}.mp4`;
   }
   qualitySelect.addEventListener("change", updatePlayer);
+
+  document.querySelector("#favorite").addEventListener("click", async () => {
+    if (!video) return;
+    try {
+      await api("/api/favorites", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({target: video.page_url})
+      });
+      message.textContent = "Added to favorites.";
+      await refreshPlaylists();
+    } catch (error) { message.textContent = error.message; }
+  });
+
+  document.querySelector("#addToPlaylist").addEventListener("click", async () => {
+    if (!video || !playlistSelect.value) {
+      message.textContent = "Create or select a playlist first.";
+      return;
+    }
+    try {
+      await api(`/api/playlists/${encodeURIComponent(playlistSelect.value)}/items`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({target: video.page_url})
+      });
+      message.textContent = "Added to playlist.";
+      await refreshPlaylists();
+    } catch (error) { message.textContent = error.message; }
+  });
+
+  document.querySelector("#createPlaylist").addEventListener("click", async () => {
+    const input = document.querySelector("#playlistName");
+    const name = input.value.trim();
+    if (!name) return;
+    try {
+      const created = await api("/api/playlists", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({name})
+      });
+      input.value = "";
+      await refreshPlaylists(created.id);
+      message.textContent = "Playlist created.";
+    } catch (error) { message.textContent = error.message; }
+  });
+
+  playlistSelect.addEventListener("change", () => showPlaylist().catch((error) => {
+    message.textContent = error.message;
+  }));
+
+  document.querySelector("#deletePlaylist").addEventListener("click", async () => {
+    if (!playlistSelect.value || playlistSelect.selectedOptions[0].dataset.name === "Favorites") return;
+    try {
+      await api(`/api/playlists/${encodeURIComponent(playlistSelect.value)}`, {method: "DELETE"});
+      await refreshPlaylists();
+      message.textContent = "Playlist deleted.";
+    } catch (error) { message.textContent = error.message; }
+  });
+
+  async function loadBrowse(page = 1) {
+    const params = new URLSearchParams({page: String(page), sort: document.querySelector("#browseSort").value});
+    const fields = {
+      q: "#browseQuery", category: "#browseCategory", tag: "#browseTag",
+      duration_min: "#durationMin", duration_max: "#durationMax",
+      uploaded_after: "#uploadedAfter", uploaded_before: "#uploadedBefore"
+    };
+    for (const [name, selector] of Object.entries(fields)) {
+      const value = document.querySelector(selector).value.trim();
+      if (value) params.set(name, value);
+    }
+    const data = await api(`/api/browse?${params}`);
+    browsePage = data.page;
+    browseHasNext = Boolean(data.next_page);
+    document.querySelector("#browsePage").textContent =
+      `Page ${data.page} · ${data.returned} shown (${data.count} matching on this upstream page)`;
+    document.querySelector("#browsePrevious").disabled = browsePage <= 1;
+    document.querySelector("#browseNext").disabled = !browseHasNext;
+    browseItems.replaceChildren();
+    for (const item of data.items) {
+      const li = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = item.page_url;
+      link.textContent = item.title;
+      const load = document.createElement("button");
+      load.type = "button";
+      load.className = "secondary";
+      load.textContent = "Resolve";
+      load.addEventListener("click", () => {
+        document.querySelector("#target").value = item.page_url;
+        resolveForm.requestSubmit();
+      });
+      li.append(link, " ", load);
+      browseItems.append(li);
+    }
+  }
+
+  document.querySelector("#browseForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    loadBrowse(1).catch((error) => { message.textContent = error.message; });
+  });
+  document.querySelector("#browsePrevious").addEventListener("click", () => {
+    loadBrowse(Math.max(1, browsePage - 1)).catch((error) => { message.textContent = error.message; });
+  });
+  document.querySelector("#browseNext").addEventListener("click", () => {
+    if (browseHasNext) loadBrowse(browsePage + 1).catch((error) => { message.textContent = error.message; });
+  });
+  document.querySelector("#showFavorites").addEventListener("click", () => {
+    showFavorites().catch((error) => { message.textContent = error.message; });
+  });
 
   document.querySelector("#logout").addEventListener("click", async () => {
     await fetch("/ui/session", {method: "DELETE"});

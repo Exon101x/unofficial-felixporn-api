@@ -27,11 +27,13 @@
 | **Resolve** | A page URL, a slug or a numeric id becomes stream and download links |
 | **Qualities** | Available qualities from the upstream site, best last |
 | **Byte pipe** | `Range` and `HEAD` support for seeking and resumable downloads |
-| **Batch and browse** | Up to `FELIX_MAX_BATCH` URLs at once, plus latest videos and search |
-| **Browser UI** | Paste a link, resolve it, select a quality, and play or download |
+| **Batch and browse** | Batch resolve, search, and browse filters for category, tag, duration, upload date and sorting |
+| **Browser UI** | Resolve and play videos, browse/filter, and keep key-specific favorites and playlists |
 | **Cache** | Resolved links are cached up to their expiry; stale links get one automatic retry |
-| **Auth and limits** | Per-key API authentication and per-minute metadata rate limiting |
-| **CLI** | Guided download (paste link, pick quality) plus `status`, `resolve`, `search`, `download` |
+| **Auth and limits** | Static keys plus optional named/revocable keys with per-key rate limits |
+| **Metrics** | Admin-only route request counts, status counts and average latency |
+| **CLI** | Guided download plus `status`, `resolve`, `search`, `download`, and retrying `queue` |
+| **Async helper** | `async_batch_download()` for concurrent, retrying downloads from Python |
 | **UI template** | `felixdl/ui.py`, a reusable terminal look with no extra package |
 | **Deploy** | Docker, docker compose, systemd and nginx examples |
 | **Tests** | Unit tests in CI and `scripts/selftest.py` for live upstream checks |
@@ -75,7 +77,9 @@ for quality in info.qualities:
     print(quality.label, quality.cdn_url)
 ```
 
-`resolve_sync()` is the blocking version. For repeated async calls, reuse a
+`resolve_sync()` is the blocking version. For queued downloads, use
+`async_batch_download()` with `api_url`, `api_key`, and a list of URLs, slugs or
+IDs. For repeated async resolves, reuse a
 `Resolver` and close it when finished:
 
 ```python
@@ -144,6 +148,10 @@ itself.
 | `GET` | `/api/resolve?url=` | page, slug or id to links |
 | `POST` | `/api/resolve/batch` | up to `FELIX_MAX_BATCH` URLs |
 | `GET` | `/api/browse?page=&q=` | latest videos or a search |
+| `GET/POST/DELETE` | `/api/playlists` | private playlists for this API key |
+| `GET/POST/DELETE` | `/api/favorites` | private favorites for this API key |
+| `GET` | `/api/metrics` | admin-only request metrics |
+| `GET/POST/DELETE` | `/api/admin/keys` | admin-only managed API key operations |
 | `GET` | `/api/stream/<id>-<q>.mp4` | bytes, `Range` and `HEAD` |
 | `GET` | `/api/download/<id>-<q>.mp4` | bytes as an attachment |
 | `GET` | `/ui` | browser interface |

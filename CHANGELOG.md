@@ -4,6 +4,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+
+* Browse filters and sorting for listing metadata, with page-local pagination details.
+* SQLite-backed, API-key-scoped favorites and playlists in the API and browser UI.
+* Admin-only request metrics and optional managed API keys with per-key rate limits.
+* Retrying CLI download queues and the public `async_batch_download()` helper.
+
 ### Fixed
 
 * Add a browser UI with API-key sign-in through a protected, browser-session

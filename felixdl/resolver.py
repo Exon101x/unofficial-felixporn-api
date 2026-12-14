@@ -47,7 +47,7 @@ _CANONICAL = re.compile(r'<link[^>]+rel="canonical"[^>]+href="([^"]+)"', re.I)
 _OG = re.compile(r'<meta[^>]+property="og:(title|image|description)"[^>]+content="([^"]*)"', re.I)
 _THUMB = re.compile(r'<meta[^>]+(?:property|name)="twitter:image"[^>]+content="([^"]+)"', re.I)
 _CARD_TAG = re.compile(r"<a[^>]+class=\"thumb[^\"]*\"[^>]*>", re.I)
-_ATTR = re.compile(r'(\w+)=(?:"([^"]*)"|\'([^\']*)\')')
+_ATTR = re.compile(r'([\w:-]+)=(?:"([^"]*)"|\'([^\']*)\')')
 
 # encrypted player payload (path A)
 _GEN_MP4 = re.compile(r"generate_mp4\(\s*'([^']+)'\s*,\s*'([^']+)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*\)")
@@ -68,6 +68,7 @@ _OK_QUALITIES = (
     ("url_mobile", "240", 240),
     ("url_tiny", "144", 144),
 )
+_MAX_KDF_ITERATIONS = 100_000
 
 
 def _unpad(raw: bytes) -> bytes:
@@ -89,7 +90,9 @@ def kvs_decrypt(payload: str, key: str) -> str:
         salt = bytes.fromhex(data["salt"])
         iv = bytes.fromhex(data["iv"])
         blob = base64.b64decode(data["ciphertext"])
-        rounds = int(data.get("iterations") or 999)
+        rounds = int(data.get("iterations", 999))
+        if not 1 <= rounds <= _MAX_KDF_ITERATIONS:
+            raise ValueError(f"iterations must be between 1 and {_MAX_KDF_ITERATIONS}")
     except (ValueError, KeyError) as exc:
         raise UpstreamError(f"cannot read encrypted player payload: {exc}") from exc
     derived = hashlib.pbkdf2_hmac("sha512", key.encode(), salt, rounds, 32)
@@ -196,8 +199,14 @@ def parse_flashvars(page: str) -> dict[str, str]:
 def _normalise_target(target: str) -> str:
     """Accepts a full page URL, /video/<slug>/, a slug, or a bare numeric id."""
     target = target.strip()
-    if target.startswith(("http://", "https://")):
-        m = re.search(r"/video/([^/?#]+)", target)
+    try:
+        parsed = urllib.parse.urlsplit(target)
+    except ValueError as exc:
+        raise NotFound(f"cannot understand '{target}'") from exc
+    if parsed.scheme or parsed.netloc:
+        if not _is_site_url(target):
+            raise NotFound(f"'{target}' is not a URL on the configured felixporn site")
+        m = re.fullmatch(r"/video/([^/?#]+)/?", parsed.path)
         if not m:
             raise NotFound(f"'{target}' is not a felixporn video page URL")
         return f"/video/{m.group(1)}/"
@@ -209,6 +218,26 @@ def _normalise_target(target: str) -> str:
     if re.fullmatch(r"[A-Za-z0-9\-_]+", target):
         return f"/video/{target}/"
     raise NotFound(f"cannot understand '{target}'")
+
+
+def _is_site_url(url: str) -> bool:
+    try:
+        parts = urllib.parse.urlsplit(url)
+        base = urllib.parse.urlsplit(settings.base_url)
+        hostname = (parts.hostname or "").lower()
+        base_hostname = (base.hostname or "").lower()
+        if not hostname or not base_hostname or parts.scheme.lower() != base.scheme.lower():
+            return False
+        if parts.username is not None or parts.password is not None:
+            return False
+        base_root = base_hostname.removeprefix("www.")
+        if hostname not in {base_root, f"www.{base_root}"}:
+            return False
+        expected_port = base.port or (443 if base.scheme.lower() == "https" else 80)
+        actual_port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
+        return actual_port == expected_port
+    except ValueError:
+        return False
 
 
 def _describe(exc: BaseException) -> str:
@@ -263,13 +292,19 @@ class Resolver:
         client = await self.client()
         path = _normalise_target(target)
         url = settings.base_url + path
-        r = await client.get(url)
-        if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("location"):
-            nxt = urllib.parse.urljoin(url, r.headers["location"])
+        for _ in range(5):
+            r = await client.get(url)
+            if r.status_code not in (301, 302, 303, 307, 308) or not r.headers.get("location"):
+                break
+            nxt = urllib.parse.urljoin(str(r.url), r.headers["location"])
+            if not _is_site_url(nxt):
+                raise UpstreamError("upstream redirected outside the configured site")
             # unknown ids/slugs are bounced to the front page instead of 404
             if path.startswith("/video/") and urllib.parse.urlparse(nxt).path.rstrip("/") == "":
                 raise NotFound(f"no such video: {target}")
-            r = await client.get(nxt)
+            url = nxt
+        else:
+            raise UpstreamError("upstream page exceeded the redirect limit")
         if r.status_code == 404:
             raise NotFound(f"no such video: {target}")
         if r.status_code >= 400:
@@ -280,6 +315,8 @@ class Resolver:
 
     async def _exchange(self, signed_url: str) -> tuple[str, float | None]:
         """Trade the signed /get_stream URL for the CDN URL + expiry."""
+        if not _is_site_url(signed_url):
+            raise UpstreamError("upstream provided a token URL outside the configured site")
         client = await self.client()
         headers = {
             "Referer": settings.base_url + "/",
@@ -494,7 +531,9 @@ def parse_listing(page: str) -> list[dict[str, Any]]:
         if slug in seen:
             continue
         seen.add(slug)
-        window = page[m.end(): m.end() + 2500]
+        next_card = _CARD_TAG.search(page, m.end())
+        window = page[m.end(): next_card.start() if next_card else m.end() + 2500]
+        card_attrs = [(k.lower(), v1 or v2) for k, v1, v2 in _ATTR.findall(tag + window)]
         thumb = None
         tm = re.search(r'data-original="([^"]+)"', window) or re.search(r'<img[^>]+src="(/images/thumb/[^"]+)"', window)
         if tm:
@@ -505,13 +544,78 @@ def parse_listing(page: str) -> list[dict[str, Any]]:
         hm2 = re.search(r'<span class="hd-icon[^"]*">([^<]{1,6})</span>', window)
         if hm2:
             hd = hm2.group(1).strip()
+        categories = _listing_values(card_attrs, ("data-category", "data-categories"))
+        tags = _listing_values(card_attrs, ("data-tag", "data-tags"))
+        duration_value = next(
+            (value for key, value in card_attrs if key in ("data-duration", "duration", "data-length")),
+            None,
+        )
+        if duration_value is None:
+            duration_match = re.search(
+                r'<[^>]+class=["\'][^"\']*\bduration\b[^"\']*["\'][^>]*>([^<]+)',
+                window,
+                re.I,
+            )
+            duration_value = duration_match.group(1).strip() if duration_match else None
+        uploaded_value = next(
+            (
+                value for key, value in card_attrs
+                if key in ("data-date", "data-uploaded", "data-upload-date", "datetime", "data-created-at")
+            ),
+            None,
+        )
+        uploaded_at = _listing_date(uploaded_value)
         items.append(
             {
                 "slug": slug,
                 "title": htmllib.unescape(attrs.get("title") or slug.replace("-", " ").title()),
-                "page_url": settings.base_url + href if href.startswith("/") else href,
+                "page_url": f"{settings.base_url}/video/{urllib.parse.quote(slug, safe='-_')}/",
                 "thumbnail": thumb,
                 "badge": hd,
+                "categories": categories,
+                "tags": tags,
+                "duration_seconds": _listing_duration(duration_value),
+                "uploaded_at": uploaded_at,
             }
         )
     return items
+
+
+def _listing_values(attributes: list[tuple[str, str]], names: tuple[str, ...]) -> list[str]:
+    values: list[str] = []
+    for key, raw in attributes:
+        if key not in names:
+            continue
+        values.extend(
+            value.strip()
+            for value in re.split(r"[,|]", htmllib.unescape(raw))
+            if value.strip() and value.strip() not in values
+        )
+    return values
+
+
+def _listing_duration(raw: str | None) -> int | None:
+    if not raw:
+        return None
+    value = raw.strip()
+    if value.isdigit():
+        return int(value)
+    if not re.fullmatch(r"\d{1,3}(?::\d{1,2}){1,2}", value):
+        return None
+    parts = [int(part) for part in value.split(":")]
+    seconds = 0
+    for part in parts:
+        seconds = seconds * 60 + part
+    return seconds
+
+
+def _listing_date(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    match = re.match(r"(\d{4}-\d{2}-\d{2})", raw.strip())
+    if not match:
+        return None
+    try:
+        return time.strftime("%Y-%m-%d", time.strptime(match.group(1), "%Y-%m-%d"))
+    except ValueError:
+        return None

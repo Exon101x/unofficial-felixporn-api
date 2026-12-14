@@ -29,11 +29,16 @@ This is a scraping front-end. It is not affiliated with the site.
 ## Your keys
 
 * `FELIX_API_KEYS` protects your server. Do not publish a real key.
+* `FELIX_ADMIN_KEY` can create/revoke managed API keys and view metrics. Keep it
+  separate from API keys and never send it to ordinary clients.
+* Managed API keys, favorites and playlists live in the SQLite database named
+  by `FELIX_DATABASE_PATH`; protect and back it up like other private data.
 * `.env` holds your keys and must stay out of git. It is in `.gitignore`.
 * Anyone with a key can stream through your bandwidth.
 * The browser UI keeps the key in an HttpOnly browser-session cookie. Use HTTPS
   when exposing the UI beyond localhost, and sign out on shared devices.
-* If a key is exposed, replace it in `.env` and restart or recreate the service.
+* If an environment key is exposed, replace it in `.env` and restart/recreate
+  the service. Revoke a managed key through `/api/admin/keys`.
 
 ## Proxies
 

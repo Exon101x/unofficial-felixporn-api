@@ -10,6 +10,7 @@ from typing import Optional
 from fastapi import Header, HTTPException, Query, Request
 
 from .config import settings
+from . import storage
 
 GENERATED_KEY: str | None = None
 
@@ -34,6 +35,8 @@ def _match(candidate: str | None) -> Optional[str]:
     for k in _keys():
         if hmac.compare_digest(candidate, k):
             return k
+    if storage.get_managed_key(candidate):
+        return candidate
     return None
 
 
@@ -42,11 +45,17 @@ def match_key(candidate: str | None) -> Optional[str]:
     return _match(candidate)
 
 
+def key_owner(key: str) -> str:
+    """Return a non-reversible owner identifier for per-key user data."""
+    return storage.key_digest(key)
+
+
 _hits: dict[str, deque[float]] = defaultdict(deque)
 
 
 def _rate_limited(key: str) -> bool:
-    limit = settings.rate_limit_per_min
+    managed = None if key in _keys() else storage.get_managed_key(key)
+    limit = int(managed["rate_limit"]) if managed else settings.rate_limit_per_min
     if limit <= 0:
         return False
     now = time.time()
@@ -81,6 +90,7 @@ async def require_key(
     matched = _match(candidate)
     if not matched:
         raise HTTPException(status_code=401, detail="invalid or missing API key")
+    request.state.api_key = matched
     if _rate_limited(matched):
         raise HTTPException(status_code=429, detail="rate limit exceeded, retry in a minute")
     return matched
@@ -105,4 +115,17 @@ async def require_key_stream(
     matched = _match(candidate)
     if not matched:
         raise HTTPException(status_code=401, detail="invalid or missing API key")
+    request.state.api_key = matched
     return matched
+
+
+async def require_admin_key(
+    x_admin_key: str | None = Header(default=None, alias="X-Admin-Key"),
+) -> None:
+    configured = settings.admin_key
+    if not configured:
+        raise HTTPException(status_code=503, detail="admin endpoints are disabled; configure FELIX_ADMIN_KEY")
+    if any(hmac.compare_digest(configured, key) for key in _keys()) or storage.get_managed_key(configured):
+        raise HTTPException(status_code=503, detail="FELIX_ADMIN_KEY must be different from every API key")
+    if not x_admin_key or not hmac.compare_digest(x_admin_key, configured):
+        raise HTTPException(status_code=401, detail="invalid or missing admin key")

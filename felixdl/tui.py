@@ -69,6 +69,8 @@ class Menu:
         self._lines = 0
 
     def run(self) -> str | None:
+        if not self.labels or not self.values:
+            return None
         if not sys.stdin.isatty():
             return self._numbered()
         try:

@@ -6,6 +6,10 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      FELIX_DATABASE_PATH: /data/felixdl.sqlite3
+    volumes:
+      - felixdl-data:/data
     ports:
       - "8000:8000"
     # streaming is CPU-light but keep it predictable on small VPS boxes
@@ -13,3 +17,6 @@ services:
       resources:
         limits:
           memory: 512M
+
+volumes:
+  felixdl-data:

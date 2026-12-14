@@ -12,6 +12,7 @@ The look and feel lives in felixdl/ui.py; reuse it for other scripts.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import os
 import sys
@@ -21,6 +22,7 @@ from urllib.parse import urlparse
 import httpx
 
 from . import tui, ui
+from .async_client import async_batch_download
 
 API = os.environ.get("FELIX_API_URL", "http://127.0.0.1:8000").rstrip("/")
 KEY = os.environ.get("FELIX_API_KEY", "")
@@ -119,7 +121,10 @@ def cmd_resolve(args: argparse.Namespace) -> None:
 
 
 def cmd_search(args: argparse.Namespace) -> None:
+    if not 1 <= args.limit <= 50:
+        die("--limit must be between 1 and 50")
     params: dict[str, object] = {"page": args.page}
+    params["limit"] = args.limit
     if args.query:
         params["q"] = args.query
 
@@ -221,6 +226,54 @@ def cmd_download(args: argparse.Namespace) -> None:
     print()
 
 
+def cmd_queue(args: argparse.Namespace) -> None:
+    """Download multiple targets in order, continuing after individual failures."""
+    last_progress: dict[str, float] = {}
+
+    def show_progress(target: str, received: int, total: int | None) -> None:
+        now = time.monotonic()
+        if now - last_progress.get(target, 0) < 1:
+            return
+        last_progress[target] = now
+        size = ui.human_size(received)
+        suffix = f"/{ui.human_size(total)}" if total else ""
+        print(f"\r  {target}: {size}{suffix}", end="", flush=True)
+
+    print()
+    ui.note(f"  queue: {len(args.targets)} videos · concurrency {args.concurrency}")
+    try:
+        results = asyncio.run(
+            async_batch_download(
+                args.targets,
+                api_url=API,
+                api_key=KEY,
+                output_dir=args.output_dir,
+                quality=args.quality,
+                concurrency=args.concurrency,
+                retries=args.retries,
+                progress=show_progress,
+            )
+        )
+    except Exception as exc:
+        die(*explain(exc))
+        return
+    print()
+    failed = 0
+    for result in results:
+        if result["ok"]:
+            ui.ok(
+                f"{result['target']} → {result['path']} "
+                f"({ui.human_size(result['bytes'])}, {result['attempts']} attempt(s))"
+            )
+        else:
+            failed += 1
+            ui.fail(f"{result['target']}: {result['error']}")
+    print()
+    if failed:
+        ui.warn(f"{failed} of {len(results)} downloads failed")
+        raise SystemExit(1)
+
+
 def cmd_guide(args: argparse.Namespace) -> None:
     """Guided flow: paste a link, pick a quality, download."""
     tui.wizard(fetch_info, save_video, explain, API)
@@ -272,6 +325,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--limit", type=int, default=0, help="stop after N bytes")
     common(p)
     p.set_defaults(func=cmd_download)
+
+    p = sub.add_parser("queue", help="download several videos in sequence")
+    p.add_argument("targets", nargs="+", help="video URLs, slugs or IDs")
+    p.add_argument("-q", "--quality", default=None, help="quality label (best available if omitted)")
+    p.add_argument("-d", "--output-dir", default=".", help="directory for downloaded files")
+    p.add_argument("--concurrency", type=int, default=1, help="simultaneous downloads")
+    p.add_argument("--retries", type=int, default=2, help="retries for transient network/upstream errors")
+    common(p)
+    p.set_defaults(func=cmd_queue)
     return ap
 
 

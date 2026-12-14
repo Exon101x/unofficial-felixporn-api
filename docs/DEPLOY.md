@@ -1,7 +1,8 @@
 # Deploy
 
 The service needs outbound HTTPS to the upstream site, `api.ok.ru` and the CDN.
-It has no database and does not persist resolved links to disk.
+Resolved-link cache remains in memory. Managed API keys, favorites and playlists
+are stored in SQLite at `FELIX_DATABASE_PATH`.
 
 ## Docker
 
@@ -27,6 +28,9 @@ docker compose down
 
 Changing an environment variable requires recreating the container:
 `docker compose up -d --force-recreate`.
+The compose file mounts a named `felixdl-data` volume at `/data`, so SQLite
+data survives container replacement. Back up that volume along with your
+configuration.
 
 ## systemd
 
@@ -66,6 +70,8 @@ large downloads crawl.
 | Variable | Default | Meaning |
 |---|---|---|
 | `FELIX_API_KEYS` | generated if empty | Comma-separated accepted keys; generated keys change on each boot |
+| `FELIX_ADMIN_KEY` | disabled | Separate secret for managed-key administration and metrics |
+| `FELIX_DATABASE_PATH` | `felixdl.sqlite3` | SQLite file for managed keys, favorites and playlists |
 | `FELIX_PUBLIC_BASE_URL` | derived from request | Public base URL used in absolute response links |
 | `FELIX_BASE_URL` | `https://www.felixporn.com` | Upstream site base URL |
 | `FELIX_USER_AGENT` | built-in browser user agent | User-Agent sent upstream |
@@ -78,6 +84,10 @@ large downloads crawl.
 | `FELIX_PROXY` | none | Optional outbound HTTP(S) proxy |
 | `FELIX_CONNECT_TIMEOUT` | `20` | Upstream connection timeout in seconds |
 | `FELIX_READ_TIMEOUT` | `120` | Upstream read timeout in seconds |
+
+Use an `FELIX_ADMIN_KEY` different from every API key. Managed keys are created
+and revoked through `/api/admin/keys`; `FELIX_API_KEYS` entries remain
+environment-managed. Keep the SQLite file private and include it in backups.
 
 The API server uses `FELIX_API_KEYS` (plural). The CLI client uses
 `FELIX_API_KEY` (singular) and `FELIX_API_URL`; set the client key to one of the

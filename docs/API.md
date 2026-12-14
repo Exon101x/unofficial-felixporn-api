@@ -24,6 +24,9 @@ environment variable. Query-string keys can be disabled with
 `FELIX_ALLOW_QUERY_KEY=0`; prefer the header because URLs can be recorded in
 browser history and server logs.
 
+The optional `FELIX_ADMIN_KEY` is a separate secret used only by
+`/api/admin/keys` and `/api/metrics`.
+
 Examples use `$KEY` as a shell variable; set it to an accepted server key before
 running them.
 
@@ -40,9 +43,13 @@ All errors look like `{"detail": "..."}`.
 | `416` | requested byte range is not satisfiable |
 | `502` | upstream refused: blocked IP, dead link, proxy error, changed markup |
 | `422` | required query parameter or request body has the wrong shape |
+| `413` | batch contains more than `FELIX_MAX_BATCH` URLs |
+| `409` | duplicate managed-key or playlist name |
+| `503` | admin features are disabled because `FELIX_ADMIN_KEY` is unset |
 
-The metadata rate limit applies to resolve and browse requests. Byte-stream
-requests are authenticated but are not subject to that per-minute limit.
+The metadata rate limit applies to authenticated API and library requests.
+Byte-stream requests are authenticated but are not subject to that per-minute
+limit.
 
 ## `GET /api/resolve`
 
@@ -51,6 +58,9 @@ Turn a page, slug or numeric id into links.
 | param | required | meaning |
 |---|---|---|
 | `url` | yes | page URL, `/video/<slug>/`, a slug, or a numeric id |
+
+Full page URLs must use the host configured by `FELIX_BASE_URL` (the `www`
+and non-`www` forms are accepted).
 
 ```bash
 curl -s -H "X-API-Key: $KEY" \
@@ -85,9 +95,11 @@ curl -s -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
   http://localhost:8000/api/resolve/batch
 ```
 
-The response contains one result per accepted URL:
+The server rejects a batch that exceeds `FELIX_MAX_BATCH`; it never silently
+drops URLs. The response contains one result per accepted URL:
 `{url, ok: true, ...}` or `{url, ok: false, error}`. The list is limited to
-`FELIX_MAX_BATCH` (20 by default), with up to five URLs resolved concurrently.
+at most `FELIX_MAX_BATCH` (20 by default), with up to five URLs resolved
+concurrently. Each item must be a non-empty string.
 
 ## `GET /api/browse`
 
@@ -95,9 +107,72 @@ The response contains one result per accepted URL:
 |---|---|---|
 | `page` | `1` | 1 to 50 |
 | `q` | none | search term; words are joined with `-` |
+| `category` | none | exact, case-insensitive category filter |
+| `tag` | none | exact, case-insensitive tag filter |
+| `duration_min` / `duration_max` | none | inclusive duration bounds in seconds |
+| `uploaded_after` / `uploaded_before` | none | inclusive ISO dates (`YYYY-MM-DD`) |
+| `sort` | `newest` | `newest`, `oldest`, `title` or `duration` |
+| `limit` | `20` | maximum results returned, from 1 to 50 |
 
-Returns `{ok, page, query, count, items[]}`. Each item has `slug`, `title`,
-`page_url`, `thumbnail` and `badge`.
+```bash
+curl -s -H "X-API-Key: $KEY" \
+  "http://localhost:8000/api/browse?q=example&category=Drama&duration_min=300&sort=oldest&limit=10"
+```
+
+Returns `{ok, page, query, count, returned, limit, next_page, items[]}`. Each
+item has `slug`, `title`, `page_url`, `thumbnail`, `badge`, `categories`, `tags`,
+`duration_seconds` and `uploaded_at`. Metadata is extracted when it is present
+in the upstream listing markup; filters for unavailable metadata omit those
+items. Filtering and sorting apply to the requested upstream page, not the
+entire catalog. `count` is the number matching on that page before `limit`;
+`next_page` is a suggested page number and the next request may be empty.
+
+## Favorites and playlists
+
+Favorites and playlists are stored in SQLite and scoped to the authenticated
+API key; another key cannot see them. A built-in `Favorites` playlist is created
+on first access.
+
+```bash
+curl -s -H "X-API-Key: $KEY" http://localhost:8000/api/favorites
+curl -s -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"target":"some-video-slug"}' http://localhost:8000/api/favorites
+curl -s -H "X-API-Key: $KEY" http://localhost:8000/api/playlists
+curl -s -X POST -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"name":"Watch later"}' http://localhost:8000/api/playlists
+```
+
+Use `GET /api/playlists/{id}` to get its videos, `POST
+/api/playlists/{id}/items` with `{"target":"..."}` to add one, and
+`DELETE /api/playlists/{id}/items/{video_id}` to remove one. Delete a custom
+playlist with `DELETE /api/playlists/{id}`; the built-in Favorites playlist
+cannot be deleted. Favorites support `DELETE /api/favorites/{video_id}`.
+
+## Managed API keys
+
+Set a separate `FELIX_ADMIN_KEY` to enable key management and metrics. Send it
+only in the `X-Admin-Key` header. The admin key is not an API key and does not
+authenticate normal API requests.
+
+```bash
+curl -s -X POST -H "X-Admin-Key: $ADMIN_KEY" -H "Content-Type: application/json" \
+  -d '{"name":"my-client","rate_limit":60}' http://localhost:8000/api/admin/keys
+curl -s -H "X-Admin-Key: $ADMIN_KEY" http://localhost:8000/api/admin/keys
+curl -s -X DELETE -H "X-Admin-Key: $ADMIN_KEY" \
+  http://localhost:8000/api/admin/keys/my-client
+```
+
+The create response includes the generated API key once. Only its prefix and
+metadata are stored and returned by the list endpoint. `rate_limit` is metadata
+requests per minute; `0` disables the limit for that key. These operations
+manage database-backed keys only; `FELIX_API_KEYS` entries remain configured
+through the environment.
+
+## Metrics
+
+`GET /api/metrics` requires `X-Admin-Key`. It returns uptime, per-route request
+counts, response status counts and average latency. It does not expose API keys
+or request parameters. Metrics are in memory and reset when the service restarts.
 
 ## `GET /api/stream/<id>-<quality>.mp4`
 
@@ -125,7 +200,8 @@ Same bytes, with `Content-Disposition: attachment` and the name
 
 ## `GET /healthz`
 
-No auth. Returns `{status, cache_entries, keys}`.
+No auth. Returns `{status, cache_entries, keys}`. `keys` is a count of
+configured and managed keys; no key values are returned.
 
 ## Browser interface
 

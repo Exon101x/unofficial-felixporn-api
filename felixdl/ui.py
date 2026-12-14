@@ -251,6 +251,7 @@ class progress:
         self.cells = cells
         self.started = time.time()
         self._last = -1.0
+        self._last_bytes = 0.0
         self._tty = _is_tty()
 
     def __enter__(self) -> "progress":
@@ -262,9 +263,14 @@ class progress:
         self.done += amount
         frac = (self.done / self.total) if self.total else 0.0
         if not self._tty:
-            if frac - self._last >= 0.25:
+            if self.total and frac - self._last >= 0.25:
                 self._last = frac
                 print(f"  {frac * 100:5.1f}%  {human_size(self.done)}")
+            elif not self.total and (
+                self.done - self._last_bytes >= 1024 * 1024 or not self._last_bytes
+            ):
+                self._last_bytes = self.done
+                print(f"  {human_size(self.done)}")
             return
         elapsed = max(time.time() - self.started, 0.001)
         speed = self.done / elapsed
@@ -282,6 +288,8 @@ class progress:
             print("\r\033[K", end="")
         elif self.total:
             print(f"  {self.done / self.total * 100:5.1f}%  done")
+        elif self.done > self._last_bytes:
+            print(f"  {human_size(self.done)}")
 
 
 class spinner:

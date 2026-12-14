@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 
+from .async_client import async_batch_download
 from .resolver import NotFound, Quality, Resolver, UpstreamError, VideoInfo
 
 __all__ = [
@@ -24,6 +25,7 @@ __all__ = [
     "Resolver",
     "UpstreamError",
     "VideoInfo",
+    "async_batch_download",
     "resolve",
     "resolve_sync",
 ]

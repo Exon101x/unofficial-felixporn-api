@@ -4,3 +4,4 @@ __pycache__/
 .env
 server.log
 server.pid
+felixdl.sqlite3*
