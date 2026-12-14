@@ -2,6 +2,24 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+* The code is now an installable Python package, `felixdl`. Install it with
+  `pip install felixdl`, or `pip install felixdl[server]` to run the API too.
+* `felixdl.resolve()` and `felixdl.resolve_sync()` turn a page URL, slug or id
+  into a `VideoInfo` object in your own code.
+* `felixdl` console command: guided download plus `status`, `resolve`, `search`
+  and `download`. The old `python scripts/cli.py` command is gone; `felixdl`
+  replaces it.
+
+### Changed
+
+* The `app/` folder is now `felixdl/`. Start the API with
+  `uvicorn felixdl.main:app`.
+* The CLI and its UI helpers moved from `scripts/` into `felixdl/`.
+
 ## 1.0.0
 
 First public release.
