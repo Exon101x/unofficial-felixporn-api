@@ -49,7 +49,7 @@ _THUMB = re.compile(r'<meta[^>]+(?:property|name)="twitter:image"[^>]+content="(
 _CARD_TAG = re.compile(r"<a[^>]+class=\"thumb[^\"]*\"[^>]*>", re.I)
 _ATTR = re.compile(r'(\w+)=(?:"([^"]*)"|\'([^\']*)\')')
 
-# --- encrypted player payload (path A) -------------------------------------
+# encrypted player payload (path A)
 _GEN_MP4 = re.compile(r"generate_mp4\(\s*'([^']+)'\s*,\s*'([^']+)'\s*,\s*'([^']*)'\s*,\s*'([^']*)'\s*\)")
 _OK_API = (
     "https://api.ok.ru/fb.do?application_key=CBAFJIICABABABABA"
@@ -257,7 +257,7 @@ class Resolver:
         client = await self.client()
         return await client.get(url, headers=headers, timeout=timeout or httpx.Timeout(settings.connect_timeout, read=settings.read_timeout))
 
-    # ---------------------------------------------------------------- page
+    # page
 
     async def fetch_page(self, target: str) -> tuple[str, str]:
         client = await self.client()
@@ -276,7 +276,7 @@ class Resolver:
             raise UpstreamError(f"page fetch failed: HTTP {r.status_code}")
         return str(r.url), r.text
 
-    # ------------------------------------------------------------ qualities
+    # qualities
 
     async def _exchange(self, signed_url: str) -> tuple[str, float | None]:
         """Trade the signed /get_stream URL for the CDN URL + expiry."""
@@ -460,7 +460,7 @@ class Resolver:
         ok.sort(key=lambda q: q.height or 0)
         return ok
 
-    # -------------------------------------------------------------- browse
+    # browse
 
     async def browse(self, page: int = 1, query: str | None = None) -> dict[str, Any]:
         client = await self.client()
