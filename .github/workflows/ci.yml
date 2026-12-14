@@ -18,8 +18,8 @@ jobs:
       - name: Install requirements
         run: pip install -r requirements.txt
 
-      - name: Compile app and scripts
-        run: python -m compileall -q app scripts
+      - name: Compile package and scripts
+        run: python -m compileall -q felixdl scripts
 
       - name: Run tests
         run: python -m unittest discover -s tests -v
