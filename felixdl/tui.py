@@ -16,9 +16,7 @@ import sys
 from . import ui
 
 
-# --------------------------------------------------------------------------
 # keys
-# --------------------------------------------------------------------------
 def _read_key() -> str:
     """One key press as a short name. Empty string when there is no terminal."""
     if not sys.stdin.isatty():
@@ -57,9 +55,7 @@ def _read_key() -> str:
         termios.tcsetattr(fd, termios.TCSADRAIN, old)
 
 
-# --------------------------------------------------------------------------
 # widgets
-# --------------------------------------------------------------------------
 class Menu:
     """A small list with a pointer. Returns the chosen value, or None."""
 
@@ -80,7 +76,7 @@ class Menu:
         except (KeyboardInterrupt, EOFError):
             return None
 
-    # -- simple fallback for pipes -----------------------------------------
+    # simple fallback for pipes
     def _numbered(self) -> str | None:
         if self.title:
             print("  " + ui.paint(self.title, "bold"))
@@ -98,7 +94,7 @@ class Menu:
         ui.warn("pick a number from the list")
         return None
 
-    # -- arrow key menu ----------------------------------------------------
+    # arrow key menu
     def _draw(self) -> None:
         out = []
         if self.title:
@@ -168,9 +164,7 @@ def confirm(label: str, default: bool = False) -> bool:
     return raw in ("y", "yes")
 
 
-# --------------------------------------------------------------------------
 # flow
-# --------------------------------------------------------------------------
 def wizard(resolve, download, explain, api: str) -> None:
     """Run the guided flow.
 

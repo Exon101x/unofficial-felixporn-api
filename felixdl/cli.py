@@ -69,9 +69,7 @@ def quality_rows(info: dict) -> list[list[str]]:
     return rows
 
 
-# --------------------------------------------------------------------------
 # commands
-# --------------------------------------------------------------------------
 def cmd_status(args: argparse.Namespace) -> None:
     with ui.spinner("checking server"), client() as c:
         r = c.get("/healthz")
@@ -219,9 +217,7 @@ def cmd_guide(args: argparse.Namespace) -> None:
     tui.wizard(fetch_info, save_video, explain, API)
 
 
-# --------------------------------------------------------------------------
 # entry point
-# --------------------------------------------------------------------------
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="felixdl",
