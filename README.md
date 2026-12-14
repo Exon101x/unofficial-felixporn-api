@@ -3,7 +3,8 @@
 
 <div align="center">
     <a href="https://github.com/Exon101x/unofficial-felixporn-api/actions/workflows/ci.yml"><img src="https://github.com/Exon101x/unofficial-felixporn-api/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-    <img src="https://img.shields.io/badge/python-3.12-blue" alt="Python 3.12">
+    <a href="https://pypi.org/project/felixdl/"><img src="https://img.shields.io/pypi/v/felixdl" alt="PyPI version"></a>
+    <a href="https://pypi.org/project/felixdl/"><img src="https://img.shields.io/pypi/pyversions/felixdl" alt="Python versions"></a>
     <a href="https://github.com/Exon101x/unofficial-felixporn-api/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT licence"></a>
 </div>
 
