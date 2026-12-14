@@ -170,7 +170,7 @@ def _safe_filename(name: str, fallback: str) -> str:
     return (name or fallback)[:120]
 
 
-# --------------------------------------------------------------- meta routes
+# meta routes
 
 
 @app.get("/", include_in_schema=False)
@@ -253,7 +253,7 @@ async def api_browse(
     return JSONResponse({"ok": True, **data})
 
 
-# -------------------------------------------------------------- byte routes
+# byte routes
 
 
 def _parse_ident(ident: str) -> tuple[str, str | None]:
