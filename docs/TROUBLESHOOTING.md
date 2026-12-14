@@ -36,12 +36,12 @@ See the table in the README. A warning never stops the server.
 ## CI
 
 `.github/workflows/ci.yml` installs `requirements.txt` and runs `compileall` on
-`app` and `scripts`. A red check means a Python file has a syntax error.
+`felixdl` and `scripts`. A red check means a Python file has a syntax error.
 
 Run the same check before you push:
 
 ```bash
-python -m compileall -q app scripts
+python -m compileall -q felixdl scripts
 ```
 
 ## Full check against the live site
