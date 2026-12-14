@@ -473,7 +473,7 @@ class Resolver:
             url = f"{settings.base_url}/videos/" + (f"{page}/" if page > 1 else "")
         r = await client.get(url)
         if r.status_code == 404:
-            return {"page": page, "query": query, "items": []}
+            return {"page": page, "query": query, "count": 0, "items": []}
         if r.status_code >= 400:
             raise UpstreamError(f"listing fetch failed: HTTP {r.status_code}")
         items = parse_listing(r.text)

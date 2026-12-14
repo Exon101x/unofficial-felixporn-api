@@ -282,12 +282,22 @@ async def _open_upstream(video_id: str, quality: str | None, range_header: str |
             headers["Range"] = range_header
         req = client.build_request("HEAD" if head else "GET", q.cdn_url, headers=headers)
         resp = await client.send(req, stream=True)
+        # An unsatisfiable client Range is a valid response, not evidence that
+        # the signed CDN link is stale.
+        if resp.status_code == 416:
+            return resp, info
         if resp.status_code >= 400:
             await resp.aclose()
             # a dead CDN link can answer 400/403/404/410: resolve once more and retry
             retryable = 400 <= resp.status_code < 500 and resp.status_code not in (401, 407, 429)
             if retryable and attempt == 1:
                 last = UpstreamError(f"CDN rejected link (HTTP {resp.status_code})")
+                continue
+            raise UpstreamError(f"upstream returned HTTP {resp.status_code}")
+        if resp.status_code not in (200, 206):
+            await resp.aclose()
+            if attempt == 1:
+                last = UpstreamError(f"CDN redirected link (HTTP {resp.status_code})")
                 continue
             raise UpstreamError(f"upstream returned HTTP {resp.status_code}")
         ctype = resp.headers.get("content-type", "").lower()

@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import asyncio
+import httpx
 import time
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from felixdl import main
-from felixdl.resolver import Quality, VideoInfo
+from felixdl import cli, main
+from felixdl.resolver import Quality, Resolver, VideoInfo
 
 
 class CacheExpiryTests(unittest.IsolatedAsyncioTestCase):
@@ -173,6 +176,68 @@ class QualityLabelTests(unittest.TestCase):
         data = info.to_dict("http://api.test")
         self.assertEqual(data["qualities"][0]["label"], "720")
         self.assertTrue(data["qualities"][0]["stream_url"].endswith("/api/stream/5947-720.mp4"))
+
+
+class UpstreamRangeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_unsatisfiable_range_is_forwarded_without_retry(self) -> None:
+        info = VideoInfo(
+            id="424242",
+            slug="range-test",
+            title="range test",
+            page_url="https://example.test/video/range-test/",
+            qualities=[Quality(label="720", height=720, signed_url="x", cdn_url="https://cdn.test/v")],
+        )
+        request = httpx.Request("GET", "https://cdn.test/v")
+        response = httpx.Response(416, headers={"content-range": "bytes */12"}, request=request)
+        client = SimpleNamespace(
+            build_request=lambda method, url, headers: httpx.Request(method, url, headers=headers),
+            send=AsyncMock(return_value=response),
+        )
+        with (
+            patch.object(main, "get_info", new=AsyncMock(return_value=info)),
+            patch.object(main.resolver, "client", new=AsyncMock(return_value=client)),
+        ):
+            upstream, _ = await main._open_upstream("424242", "720", "bytes=99-", False)
+
+        self.assertEqual(upstream.status_code, 416)
+        self.assertEqual(upstream.headers["content-range"], "bytes */12")
+        client.send.assert_awaited_once()
+
+
+class BrowseResponseTests(unittest.IsolatedAsyncioTestCase):
+    async def test_missing_listing_has_zero_count(self) -> None:
+        resolver = Resolver()
+        request = httpx.Request("GET", "https://example.test/videos/")
+        client = SimpleNamespace(get=AsyncMock(return_value=httpx.Response(404, request=request)))
+        with patch.object(resolver, "client", new=AsyncMock(return_value=client)):
+            result = await resolver.browse()
+
+        self.assertEqual(result, {"page": 1, "query": None, "count": 0, "items": []})
+
+
+class DownloadLimitTests(unittest.TestCase):
+    def test_limit_is_an_exact_byte_cap(self) -> None:
+        transport = httpx.MockTransport(
+            lambda request: httpx.Response(200, content=b"x" * 100, request=request)
+        )
+        api_client = httpx.Client(base_url="http://api.test", transport=transport)
+        info = {"qualities": [{"label": "720", "download_url": "/api/download/1-720.mp4"}]}
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "video.mp4"
+            with (
+                patch.object(cli, "client", return_value=api_client),
+                patch.object(cli.ui, "warn"),
+            ):
+                size, _ = cli.save_video(info, "720", str(output), limit=17)
+
+            self.assertEqual(size, 17)
+            self.assertEqual(output.stat().st_size, 17)
+        api_client.close()
+
+    def test_negative_limit_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "positive byte count"):
+            cli.save_video({"qualities": []}, "720", "unused.mp4", limit=-1)
 
 
 if __name__ == "__main__":

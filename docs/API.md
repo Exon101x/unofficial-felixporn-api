@@ -25,6 +25,7 @@ All errors look like `{"detail": "..."}`.
 | `401` | missing or wrong API key |
 | `404` | no such video, or the quality is not offered |
 | `429` | metadata rate limit hit (default 120 per key per minute) |
+| `416` | requested byte range is not satisfiable |
 | `502` | upstream refused: blocked IP, dead link, proxy error, changed markup |
 
 ## `GET /api/resolve`

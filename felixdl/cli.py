@@ -173,6 +173,8 @@ def fetch_info(target: str) -> dict:
 
 def save_video(info: dict, quality: str, out: str, limit: int = 0) -> tuple[int, float]:
     """Download one quality to `out`. Returns (bytes on disk, seconds)."""
+    if limit < 0:
+        raise ValueError("limit must be zero or a positive byte count")
     pick = pick_quality(info, quality)
     started = time.time()
     with client() as c, c.stream("GET", path_of(pick["download_url"])) as resp:
@@ -180,9 +182,16 @@ def save_video(info: dict, quality: str, out: str, limit: int = 0) -> tuple[int,
         total = int(resp.headers.get("content-length") or 0)
         with open(out, "wb") as fh, ui.progress(total=total, label="download") as p:
             for chunk in resp.iter_bytes(256 * 1024):
+                if limit:
+                    remaining = limit - fh.tell()
+                    if remaining <= 0:
+                        if not total or total > limit:
+                            ui.warn("stopped early: --limit reached, file is partial")
+                        break
+                    chunk = chunk[:remaining]
                 fh.write(chunk)
                 p.update(len(chunk))
-                if limit and fh.tell() >= limit:
+                if limit and fh.tell() >= limit and (not total or total > limit):
                     ui.warn("stopped early: --limit reached, file is partial")
                     break
     return os.path.getsize(out), max(time.time() - started, 0.001)
