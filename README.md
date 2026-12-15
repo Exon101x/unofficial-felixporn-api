@@ -34,6 +34,7 @@
 | **Metrics** | Admin-only route request counts, status counts and average latency |
 | **CLI** | Guided download plus `status`, `resolve`, `search`, `download`, and retrying `queue` |
 | **Async helper** | `async_batch_download()` for concurrent, retrying downloads from Python |
+| **Library** | `Api` object for embedding the resolver and the downloader in your own code |
 | **UI template** | `felixdl/ui.py`, a reusable terminal look with no extra package |
 | **Deploy** | Docker, docker compose, systemd and nginx examples |
 | **Tests** | Unit tests in CI and `scripts/selftest.py` for live upstream checks |
@@ -98,6 +99,34 @@ asyncio.run(main())
 ```
 
 Set `FELIX_PROXY` in the environment for a sticky outbound proxy.
+
+### Use it inside your code
+
+`Api` keeps one connection and one resolve cache, and it saves files without the
+server. No API key and no FastAPI are needed:
+
+```python
+from felixdl import Api
+
+with Api() as api:                      # sync code
+    info = api.resolve("spilt-milk")
+    done = api.download(info, "clip.mp4", quality="1080")
+    print(done.bytes, done.quality, done.complete)
+```
+
+```python
+from felixdl import Api
+
+api = Api()
+info = api.resolve_sync("spilt-milk")   # blocking form
+api.download_sync(info, "clip.mp4", limit=5_000_000)   # first 5 MB
+```
+
+In async code use `async with Api() as api:` and `await api.resolve(...)`,
+`await api.download(...)`, or `async for chunk in api.stream(info)`. A dead link
+gets one fresh resolve. Close the object with `aclose()` or `with`. See
+[docs/EMBED.md](docs/EMBED.md) for the full reference and FastAPI, Flask and
+worker examples.
 
 ---
 
@@ -187,6 +216,7 @@ for proxy configuration notes.
 | [docs/CAUTION.md](docs/CAUTION.md) | lawful use, site rules, keys, proxies |
 | [docs/API.md](docs/API.md) | endpoints, authentication, errors, client examples |
 | [docs/CLI.md](docs/CLI.md) | CLI commands and flags |
+| [docs/EMBED.md](docs/EMBED.md) | `Api` object, download, stream, FastAPI and Flask examples |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Docker, systemd, nginx, settings, proxy |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | common errors and how to diagnose them |
 | [felixdl/cli.py](felixdl/cli.py) | terminal client implementation |
