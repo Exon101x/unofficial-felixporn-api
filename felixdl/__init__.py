@@ -1,12 +1,20 @@
 """felixdl - resolve felixporn video pages to direct CDN links.
 
-Library use:
+One call:
 
     import asyncio
     from felixdl import resolve
 
     info = asyncio.run(resolve("some-slug"))
     print(info.title, info.available())
+
+Many calls, or a saved file (no server needed):
+
+    from felixdl import Api
+
+    with Api() as api:
+        info = api.resolve("some-slug")
+        api.download(info, "clip.mp4", quality="1080")
 
 Server use (needs the `server` extra):
 
@@ -16,10 +24,13 @@ from __future__ import annotations
 
 import asyncio
 
+from .api import Api, DownloadResult
 from .async_client import async_batch_download
 from .resolver import NotFound, Quality, Resolver, UpstreamError, VideoInfo
 
 __all__ = [
+    "Api",
+    "DownloadResult",
     "NotFound",
     "Quality",
     "Resolver",
@@ -35,7 +46,7 @@ async def resolve(target: str) -> VideoInfo:
     """Resolve a page URL, a slug or a numeric id to a `VideoInfo`.
 
     Opens one HTTP client, resolves the video, then closes the client.
-    Use `Resolver` directly when you make many calls.
+    Use `Api` or `Resolver` when you make many calls.
     """
     resolver = Resolver()
     try:
