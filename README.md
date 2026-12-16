@@ -41,92 +41,102 @@
 
 ---
 
-# Installation
+# Use Felixdl
+
+## Use it inside another project (no separate server)
+
+Install Felixdl as a regular dependency of your Python application:
 
 ```bash
-git clone https://github.com/Exon101x/unofficial-felixporn-api
-cd unofficial-felixporn-api
-cp .env.example .env
-sed -i "s/^FELIX_API_KEYS=.*/FELIX_API_KEYS=$(openssl rand -hex 24)/" .env
-chmod 600 .env
-docker compose up -d --build
-curl --fail --silent http://localhost:8000/healthz
+python -m pip install felixdl
 ```
 
-The sample environment file leaves the key empty. The command above sets a
-random key and keeps `.env` private and out of git. Open
-`http://localhost:8000/ui`, sign in with that key, then paste a video URL, slug
-or ID to resolve and play it.
+Or add it to your project's `pyproject.toml`:
 
-Swagger UI: `http://<host>:8000/docs`. For settings and reverse-proxy guidance,
-see [docs/DEPLOY.md](docs/DEPLOY.md).
-
-## Use it as a package
-
-```bash
-pip install felixdl              # the resolver only
-pip install felixdl[server]      # resolver + FastAPI server
+```toml
+[project]
+dependencies = [
+    "felixdl>=1.2,<2",
+]
 ```
+
+The base package includes resolving and downloading. It does not require
+FastAPI, an API key, or a separately deployed Felixdl service. Your application
+calls the upstream site directly from its own runtime, so that environment
+needs outbound network access. Reuse an `Api` instance to keep one client and
+an in-memory resolve cache in async applications:
 
 ```python
 import asyncio
-from felixdl import resolve
-
-info = asyncio.run(resolve("spilt-milk"))
-print(info.title)
-for quality in info.qualities:
-    print(quality.label, quality.cdn_url)
-```
-
-`resolve_sync()` is the blocking version. For queued downloads, use
-`async_batch_download()` with `api_url`, `api_key`, and a list of URLs, slugs or
-IDs. For repeated async resolves, reuse a
-`Resolver` and close it when finished:
-
-```python
-import asyncio
-from felixdl import Resolver
+from felixdl import Api, NotFound, UpstreamError
 
 async def main():
-    resolver = Resolver()
     try:
-        info = await resolver.resolve("spilt-milk")
-        print(info.title)
-    finally:
-        await resolver.aclose()
+        async with Api() as api:
+            info = await api.resolve("spilt-milk")  # also accepts URL or numeric ID
+            print(info.title, info.available())
+            result = await api.download(info, "clip.mp4", quality="1080")
+            print(f"Saved {result.bytes} bytes to {result.path}")
+    except NotFound as exc:
+        print(f"Video or quality not found: {exc}")
+    except UpstreamError as exc:
+        print(f"Could not resolve or download: {exc}")
 
 asyncio.run(main())
 ```
 
-Set `FELIX_PROXY` in the environment for a sticky outbound proxy.
-
-### Use it inside your code
-
-`Api` keeps one connection and one resolve cache, and it saves files without the
-server. No API key and no FastAPI are needed:
-
-```python
-from felixdl import Api
-
-with Api() as api:                      # sync code
-    info = api.resolve("spilt-milk")
-    done = api.download(info, "clip.mp4", quality="1080")
-    print(done.bytes, done.quality, done.complete)
-```
+For a blocking application or script, use the explicit sync methods:
 
 ```python
 from felixdl import Api
 
 api = Api()
-info = api.resolve_sync("spilt-milk")   # blocking form
-api.download_sync(info, "clip.mp4", limit=5_000_000)   # first 5 MB
+try:
+    info = api.resolve_sync("spilt-milk")
+    result = api.download_sync(info, "clip.mp4", quality="1080")
+    print(info.title, result.bytes)
+finally:
+    api.close()
 ```
 
-In async code use `async with Api() as api:` and `await api.resolve(...)`,
-`await api.download(...)`, or `async for chunk in api.stream(info)`. A dead link
-gets one fresh resolve. Close the object with `aclose()` or `with`. See
-[docs/EMBED.md](docs/EMBED.md) for the full reference and FastAPI, Flask and
-worker examples.
+The `*_sync()` methods run each operation on its own short-lived client. Use
+the async methods above when you want to reuse one client and its cache across
+multiple operations.
+
+`Api.browse()` lists or searches upstream videos; `Api.download()` writes a
+complete file by default and supports progress,
+byte limits, and resuming. `Api.stream()` yields chunks for your own storage,
+web response, or processing pipeline. For one-off calls, use `resolve()` /
+`resolve_sync()`; for lower-level control, use `Resolver`. A stale CDN link is
+automatically resolved once more. Always close a reused client with `with`,
+`async with`, `close()`, or `aclose()`.
+
+The optional `async_batch_download()` helper is different: it downloads through
+a running Felixdl HTTP API and therefore takes that server's URL and API key.
+You do not need it to embed direct resolving and downloading in your project.
+For FastAPI/Flask integration, worker patterns, errors, and settings, see
+[docs/EMBED.md](docs/EMBED.md). If your runtime needs an outbound proxy, set
+`FELIX_PROXY` there; use a stable egress IP while resolved links are in use.
+
+## Run a separate HTTP API (optional)
+
+If you want a shared API for other machines or non-Python applications, install
+the server extra with `python -m pip install "felixdl[server]"` or deploy this
+repository with Docker. For a Docker deployment:
+
+```bash
+git clone https://github.com/Exon101x/unofficial-felixporn-api
+cd unofficial-felixporn-api
+cp .env.example .env
+# Set a private FELIX_API_KEYS value in .env before exposing the service.
+docker compose up -d --build
+```
+
+This server deployment is optional and is not needed for the embedded library
+workflow above. Open `http://localhost:8000/ui` to use the browser interface,
+or call the HTTP API from your application. For settings and reverse-proxy
+guidance, see [docs/DEPLOY.md](docs/DEPLOY.md); for endpoints, see
+[docs/API.md](docs/API.md).
 
 ---
 

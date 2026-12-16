@@ -6,9 +6,10 @@ import FastAPI.
 
     from felixdl import Api
 
-    with Api() as api:                       # sync code
-        info = api.resolve("spilt-milk")
-        api.download(info, "clip.mp4", quality="1080")
+    api = Api()
+    info = api.resolve_sync("spilt-milk")
+    api.download_sync(info, "clip.mp4", quality="1080")
+    api.close()
 
     async with Api() as api:                 # async code
         info = await api.resolve("spilt-milk")
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import time
 from dataclasses import dataclass
 from typing import Any, AsyncIterator, Callable, Optional
@@ -61,8 +63,8 @@ class Api:
     """Resolve, stream and save videos without the HTTP server.
 
     The object reads `felixdl.config.settings` the same way the server does,
-    so `FELIX_PROXY`, the timeouts and the rest keep working. Close it when you
-    are done, or use `with` / `async with`.
+    so `FELIX_PROXY`, the timeouts and the rest keep working. Use `async with`
+    when reusing one client in async code, or close it when finished.
     """
 
     def __init__(
@@ -73,8 +75,11 @@ class Api:
         chunk_size: int = CHUNK_SIZE,
         resolver: Optional[Resolver] = None,
     ) -> None:
+        if max_cache is not None and max_cache < 0:
+            raise ValueError("max_cache must be zero or a positive entry count")
         self.resolver = resolver or Resolver()
-        self.cache = TTLCache(max_cache or settings.max_cache_entries)
+        self.max_cache = settings.max_cache_entries if max_cache is None else max_cache
+        self.cache = TTLCache(self.max_cache)
         self.cache_seconds = cache_seconds
         self.chunk_size = max(1024, int(chunk_size))
         self._locks: dict[str, asyncio.Lock] = {}
@@ -149,6 +154,9 @@ class Api:
             raise ValueError("offset must be zero or a positive byte count")
         info = await self._info(target)
         response = await self._open_once(info, quality, offset)
+        if offset and response.status_code != 206:
+            await response.aclose()
+            raise UpstreamError("upstream did not honor the requested byte range")
         try:
             async for chunk in response.aiter_bytes(self.chunk_size):
                 yield chunk
@@ -180,9 +188,13 @@ class Api:
         resumed = start > 0 and response.status_code == 206
         if start and not resumed:
             start = 0  # the CDN sent the whole file, so replace what is there
-        total = int(response.headers.get("content-length") or 0)
-        if total and resumed:
-            total += start
+        total: int | None = None
+        if response.status_code == 206:
+            total = self._content_range_total(response, start)
+        else:
+            content_length = response.headers.get("content-length", "")
+            if content_length.isdigit():
+                total = int(content_length)
         written = 0
         complete = True
         try:
@@ -199,13 +211,13 @@ class Api:
                     if progress:
                         progress(written, total or None)
                     if limit and written >= limit:
-                        complete = not total or start + written >= total
+                        complete = total is not None and start + written >= total
                         if not complete:
                             break
         finally:
             await response.aclose()
         on_disk = os.path.getsize(path)
-        if complete and total and on_disk < total:
+        if complete and total is not None and on_disk < total:
             complete = False
         return DownloadResult(
             path=path,
@@ -248,14 +260,23 @@ class Api:
 
         return _run(call)
 
+    def browse_sync(self, page: int = 1, query: Optional[str] = None) -> dict[str, Any]:
+        """Blocking version of `browse()` for synchronous applications."""
+        async def call() -> dict[str, Any]:
+            async with self._clone() as api:
+                return await api.browse(page, query)
+
+        return _run(call)
+
     # internals
 
     def _clone(self) -> "Api":
         """A fresh client for one blocking call, so no loop is reused."""
         return Api(
             cache_seconds=self.cache_seconds,
-            max_cache=settings.max_cache_entries,
+            max_cache=self.max_cache,
             chunk_size=self.chunk_size,
+            resolver=self.resolver,
         )
 
     async def _info(self, target: str | VideoInfo) -> VideoInfo:
@@ -305,11 +326,29 @@ class Api:
         """Open the CDN response, with one fresh resolve when the link is dead."""
         pick = self._pick(info, quality)
         try:
-            return await self._open(pick, offset)
+            response = await self._open(pick, offset)
         except (httpx.HTTPError, UpstreamError):
-            pass
-        fresh = await self.resolve(self._retarget(info), force=True)
-        return await self._open(self._pick(fresh, quality), offset)
+            fresh = await self.resolve(self._retarget(info), force=True)
+            response = await self._open(self._pick(fresh, quality), offset)
+        if response.status_code == 206:
+            try:
+                self._content_range_total(response, offset)
+            except UpstreamError:
+                await response.aclose()
+                raise
+        return response
+
+    @staticmethod
+    def _content_range_total(response: httpx.Response, expected_start: int) -> int | None:
+        content_range = response.headers.get("content-range", "")
+        match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+|\*)", content_range.strip(), re.IGNORECASE)
+        if not match:
+            raise UpstreamError("upstream returned an invalid Content-Range for this request")
+        start, end = int(match.group(1)), int(match.group(2))
+        total = int(match.group(3)) if match.group(3) != "*" else None
+        if start != expected_start or end < start or (total is not None and end >= total):
+            raise UpstreamError("upstream returned an invalid Content-Range for this request")
+        return total
 
     @staticmethod
     def _retarget(info: VideoInfo) -> str:

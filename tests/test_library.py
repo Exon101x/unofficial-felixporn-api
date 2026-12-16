@@ -72,6 +72,14 @@ class FakeResponse:
 
 
 class ResolveTests(unittest.IsolatedAsyncioTestCase):
+    async def test_embedded_api_resolves_without_server_api_keys(self) -> None:
+        fake = FakeResolver()
+        with patch("felixdl.api.settings.api_keys", []):
+            async with Api(resolver=fake) as api:
+                info = await api.resolve("example")
+        self.assertEqual(info.title, "Example clip")
+        self.assertEqual(fake.targets, ["example"])
+
     async def test_second_resolve_uses_the_cache(self) -> None:
         fake = FakeResolver()
         async with Api(resolver=fake) as api:
@@ -109,12 +117,36 @@ class ResolveTests(unittest.IsolatedAsyncioTestCase):
             await api.resolve("example")
         self.assertEqual(len(fake.targets), 2)
 
+    async def test_max_cache_zero_disables_cache(self) -> None:
+        fake = FakeResolver()
+        async with Api(resolver=fake, max_cache=0) as api:
+            await api.resolve("example")
+            await api.resolve("example")
+        self.assertEqual(len(fake.targets), 2)
+
+    def test_negative_max_cache_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "max_cache must be zero"):
+            Api(max_cache=-1)
+
+    def test_sync_clone_preserves_cache_configuration(self) -> None:
+        api = Api(max_cache=0)
+        clone = api._clone()
+        self.assertEqual(clone.max_cache, 0)
+
     async def test_browse_reaches_the_resolver(self) -> None:
         fake = FakeResolver()
         async with Api(resolver=fake) as api:
             page = await api.browse(2, "desk")
         self.assertEqual(page["page"], 2)
         self.assertEqual(page["query"], "desk")
+
+    def test_browse_sync_uses_blocking_resolver(self) -> None:
+        fake = FakeResolver()
+        api = Api(resolver=fake)
+        page = api.browse_sync(2, "desk")
+        self.assertEqual(page["page"], 2)
+        self.assertEqual(page["query"], "desk")
+        self.assertTrue(fake.closed)
 
 
 class DownloadTests(unittest.IsolatedAsyncioTestCase):
@@ -157,11 +189,32 @@ class DownloadTests(unittest.IsolatedAsyncioTestCase):
         Path(self.path).write_bytes(b"a" * 100)
         api = Api(resolver=FakeResolver())
         response = FakeResponse(b"b" * 50, status=206, total=50)
+        response.headers["content-range"] = "bytes 100-149/150"
         with patch.object(Api, "_open", new=AsyncMock(return_value=response)):
             result = await api.download("example", self.path, resume=True)
         self.assertEqual(Path(self.path).read_bytes(), b"a" * 100 + b"b" * 50)
         self.assertTrue(result.resumed)
         self.assertTrue(result.complete)
+
+    async def test_resume_rejects_mismatched_content_range_without_appending(self) -> None:
+        Path(self.path).write_bytes(b"a" * 100)
+        api = Api(resolver=FakeResolver())
+        response = FakeResponse(b"b" * 50, status=206, total=50)
+        response.headers["content-range"] = "bytes 0-49/150"
+        with (
+            patch.object(Api, "_open", new=AsyncMock(return_value=response)),
+            self.assertRaisesRegex(UpstreamError, "invalid Content-Range"),
+        ):
+            await api.download("example", self.path, resume=True)
+        self.assertEqual(Path(self.path).read_bytes(), b"a" * 100)
+        self.assertTrue(response.closed)
+
+    async def test_limited_download_without_length_is_reported_incomplete(self) -> None:
+        api = Api(resolver=FakeResolver())
+        with patch.object(Api, "_open", new=AsyncMock(return_value=FakeResponse(b"x" * 2000, total=0))):
+            result = await api.download("example", self.path, limit=1000)
+        self.assertEqual(Path(self.path).stat().st_size, 1000)
+        self.assertFalse(result.complete)
 
     async def test_unknown_quality_is_reported(self) -> None:
         api = Api(resolver=FakeResolver())
@@ -205,7 +258,9 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
 
         async def open_link(_quality, offset: int):
             offsets.append(offset)
-            return FakeResponse(b"tail")
+            response = FakeResponse(b"tail", status=206, total=2052)
+            response.headers["content-range"] = f"bytes {offset}-{offset + 3}/2052"
+            return response
 
         fake = FakeResolver()
         with patch.object(Api, "_open", new=AsyncMock(side_effect=open_link)):
@@ -213,6 +268,17 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
                 chunks = [chunk async for chunk in api.stream("example", offset=2048)]
         self.assertEqual(offsets, [2048])
         self.assertEqual(b"".join(chunks), b"tail")
+
+    async def test_stream_rejects_upstream_that_ignores_range(self) -> None:
+        response = FakeResponse(b"whole file")
+        fake = FakeResolver()
+        with (
+            patch.object(Api, "_open", new=AsyncMock(return_value=response)),
+            self.assertRaisesRegex(UpstreamError, "did not honor"),
+        ):
+            async with Api(resolver=fake) as api:
+                [chunk async for chunk in api.stream("example", offset=2048)]
+        self.assertTrue(response.closed)
 
     async def test_negative_offset_is_refused(self) -> None:
         fake = FakeResolver()
@@ -230,9 +296,8 @@ class LifetimeTests(unittest.TestCase):
 
     def test_sync_resolve_uses_a_short_lived_client(self) -> None:
         fake = FakeResolver()
-        api = Api()
-        with patch.object(Api, "_clone", return_value=Api(resolver=fake)):
-            info = api.resolve_sync("example")
+        api = Api(resolver=fake)
+        info = api.resolve_sync("example")
         self.assertEqual(info.title, "Example clip")
         self.assertTrue(fake.closed)
 

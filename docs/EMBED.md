@@ -2,6 +2,8 @@
 
 `felixdl` does two jobs: it resolves a page to CDN links, and it moves the bytes.
 You can use both without the HTTP server and without an API key.
+`Api`, `Resolver`, `resolve()` and `resolve_sync()` call upstream directly;
+they do not read `FELIX_API_KEY` or require `FELIX_API_KEYS`.
 
 The examples below need only the base package:
 
@@ -14,52 +16,61 @@ FastAPI is not needed for anything on this page.
 ## One object for the whole job
 
 `Api` keeps one HTTP connection and one resolve cache. Use it when you make more
-than one call.
-
-```python
-from felixdl import Api
-
-with Api() as api:                                  # sync code
-    info = api.resolve("spilt-milk")
-    print(info.title, info.available())
-
-    done = api.download(info, "clip.mp4", quality="1080")
-    print(done.bytes, "bytes in", round(done.seconds, 1), "s")
-```
+than one call in async code:
 
 ```python
 import asyncio
 from felixdl import Api
 
 async def main():
-    async with Api() as api:                        # async code
+    async with Api() as api:
         info = await api.resolve("spilt-milk")
-        with open("clip.mp4", "wb") as out:
-            async for chunk in api.stream(info, quality="720"):
-                out.write(chunk)
+        print(info.title, info.available())
+        done = await api.download(info, "clip.mp4", quality="1080")
+        print(done.bytes, "bytes in", round(done.seconds, 1), "s")
 
 asyncio.run(main())
 ```
 
-`resolve()` accepts a page URL, a slug or a numeric id. It accepts a `VideoInfo`
-too, so you can resolve once and pass the result to `stream()` or `download()`.
+```python
+from felixdl import Api
+
+api = Api()
+try:
+    info = api.resolve_sync("spilt-milk")
+    done = api.download_sync(info, "clip.mp4", quality="1080")
+    print(info.title, done.bytes)
+finally:
+    api.close()
+```
+
+`resolve_sync()`, `download_sync()` and `browse_sync()` are blocking methods
+that use short-lived clients per operation. Use `async with` and the `await`
+methods when you want to share a client and its cache across operations.
+`resolve()` accepts a page URL, a slug or a numeric id. It accepts a
+`VideoInfo` too, so you can resolve once and pass the result to `stream()` or
+`download()`.
 
 ## Save a file
 
 ```python
+import asyncio
 from felixdl import Api
 
-with Api() as api:
-    info = api.resolve("spilt-milk")
-    result = api.download(
-        info,
-        "clip.mp4",
-        quality="1080",                 # None picks the best quality
-        limit=0,                        # 0 means the whole file
-        progress=lambda got, total: print(got, total),
-        resume=True,                    # continue a half-saved file
-    )
-    print(result.quality, result.bytes, result.complete)
+async def main():
+    async with Api() as api:
+        info = await api.resolve("spilt-milk")
+        result = await api.download(
+            info,
+            "clip.mp4",
+            quality="1080",                 # None picks the best quality
+            limit=0,                        # 0 means the whole file
+            progress=lambda got, total: print(got, total),
+            resume=True,                    # continue a half-saved file
+        )
+        print(result.quality, result.bytes, result.complete)
+
+asyncio.run(main())
 ```
 
 `DownloadResult` fields:
@@ -123,6 +134,7 @@ A Flask request is sync, so save to a file and send that file. For a long video,
 run the save in a worker and send the file later.
 
 ```python
+import os
 import tempfile
 
 from flask import Flask, send_file
@@ -136,9 +148,12 @@ def video(slug: str):
     api = Api()
     try:
         info = api.resolve_sync(slug)
-        path = tempfile.mktemp(suffix=".mp4")
+        with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as temp:
+            path = temp.name
         api.download_sync(info, path, quality="720")
-        return send_file(path, mimetype="video/mp4")
+        response = send_file(path, mimetype="video/mp4")
+        response.call_on_close(lambda: os.unlink(path))
+        return response
     finally:
         api.close()
 ```
@@ -150,9 +165,12 @@ from felixdl import Api
 
 def save_all(slugs: list[str]) -> None:
     api = Api()
-    for slug in slugs:
-        info = api.resolve_sync(slug)
-        api.download_sync(info, f"{info.slug}.mp4", quality="720")
+    try:
+        for slug in slugs:
+            info = api.resolve_sync(slug)
+            api.download_sync(info, f"{info.slug}.mp4", quality="720")
+    finally:
+        api.close()
 ```
 
 Each `*_sync` call opens and closes its own connection, so it is safe to call

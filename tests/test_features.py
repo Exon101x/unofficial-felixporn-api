@@ -133,10 +133,33 @@ class AddedFeaturesTests(unittest.IsolatedAsyncioTestCase):
             json={"name": "Watch later"},
         )
         self.assertEqual(created.status_code, 201)
+        playlist_id = created.json()["id"]
         own = await self.client.get("/api/playlists", headers={"X-API-Key": "user-key-one"})
         other = await self.client.get("/api/playlists", headers={"X-API-Key": "user-key-two"})
         self.assertEqual(len(own.json()["playlists"]), 1)
         self.assertEqual(other.json()["playlists"], [])
+        foreign = await self.client.get(
+            f"/api/playlists/{playlist_id}",
+            headers={"X-API-Key": "user-key-two"},
+        )
+        self.assertEqual(foreign.status_code, 404)
+        deleted = await self.client.delete(
+            f"/api/playlists/{playlist_id}",
+            headers={"X-API-Key": "user-key-two"},
+        )
+        self.assertEqual(deleted.status_code, 404)
+
+    async def test_favorites_name_is_reserved_case_insensitively(self) -> None:
+        headers = {"X-API-Key": "user-key-one"}
+        for name in ("Favorites", "favorites"):
+            with self.subTest(name=name):
+                response = await self.client.post(
+                    "/api/playlists",
+                    headers=headers,
+                    json={"name": name},
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("reserved", response.json()["detail"])
 
     async def test_favorites_and_playlist_items_persist_for_owner(self) -> None:
         info = VideoInfo(
@@ -235,4 +258,23 @@ class AddedFeaturesTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(results[0]["ok"])
         self.assertEqual(Path(results[0]["path"]).read_bytes(), b"hello")
         self.assertFalse(Path(results[0]["path"] + ".part").exists())
+
+    async def test_async_batch_cleans_partial_file_after_callback_failure(self) -> None:
+        output = Path(self.temp.name) / "callback-failure"
+
+        def fail_progress(_target: str, _received: int, _total: int | None) -> None:
+            raise RuntimeError("progress callback failed")
+
+        with patch("felixdl.async_client.httpx.AsyncClient", FakeAsyncClient):
+            results = await async_batch_download(
+                ["example"],
+                api_url="https://api.test",
+                api_key="client-key",
+                output_dir=output,
+                progress=fail_progress,
+            )
+
+        self.assertFalse(results[0]["ok"])
+        self.assertIn("progress callback failed", results[0]["error"])
+        self.assertEqual(list(output.iterdir()), [])
 

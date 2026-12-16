@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import binascii
 import hashlib
 import html as htmllib
 import json
@@ -86,14 +87,20 @@ def kvs_decrypt(payload: str, key: str) -> str:
             "encrypted player payload needs the 'cryptography' package (pip install cryptography)"
         ) from exc
     try:
-        data = json.loads(base64.b64decode(payload))
+        data = json.loads(base64.b64decode(payload, validate=True))
         salt = bytes.fromhex(data["salt"])
         iv = bytes.fromhex(data["iv"])
-        blob = base64.b64decode(data["ciphertext"])
+        blob = base64.b64decode(data["ciphertext"], validate=True)
         rounds = int(data.get("iterations", 999))
         if not 1 <= rounds <= _MAX_KDF_ITERATIONS:
             raise ValueError(f"iterations must be between 1 and {_MAX_KDF_ITERATIONS}")
-    except (ValueError, KeyError) as exc:
+        if len(salt) == 0:
+            raise ValueError("salt must not be empty")
+        if len(iv) != 16:
+            raise ValueError("iv must be exactly 16 bytes")
+        if len(blob) == 0 or len(blob) % 16 != 0:
+            raise ValueError("ciphertext must contain complete AES blocks")
+    except (binascii.Error, json.JSONDecodeError, UnicodeDecodeError, ValueError, KeyError, TypeError) as exc:
         raise UpstreamError(f"cannot read encrypted player payload: {exc}") from exc
     derived = hashlib.pbkdf2_hmac("sha512", key.encode(), salt, rounds, 32)
     dec = Cipher(algorithms.AES(derived), modes.CBC(iv)).decryptor()

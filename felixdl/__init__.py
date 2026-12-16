@@ -10,11 +10,15 @@ One call:
 
 Many calls, or a saved file (no server needed):
 
+    import asyncio
     from felixdl import Api
 
-    with Api() as api:
-        info = api.resolve("some-slug")
-        api.download(info, "clip.mp4", quality="1080")
+    async def main():
+        async with Api() as api:
+            info = await api.resolve("some-slug")
+            await api.download(info, "clip.mp4", quality="1080")
+
+    asyncio.run(main())
 
 Server use (needs the `server` extra):
 
