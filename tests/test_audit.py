@@ -26,6 +26,7 @@ from felixdl.resolver import (
     kvs_decrypt,
     parse_listing,
 )
+from felixdl.security import _hits, _rate_limited
 from felixdl.tui import Menu
 
 
@@ -43,6 +44,24 @@ class ConfigurationTests(unittest.TestCase):
             with self.subTest(name=name), patch.dict("os.environ", {name: "0"}):
                 with self.assertRaisesRegex(ValueError, "must be at least 1"):
                     _positive_int(name, 10)
+
+    def test_cache_size_must_not_be_negative(self) -> None:
+        from felixdl.cache import TTLCache
+
+        with self.assertRaisesRegex(ValueError, "max_entries must be zero"):
+            TTLCache(-1)
+
+
+class RateLimitWindowTests(unittest.TestCase):
+    def test_request_at_exact_window_boundary_is_not_limited(self) -> None:
+        _hits.clear()
+        with (
+            patch("felixdl.security.settings.api_keys", ["window-test-key"]),
+            patch("felixdl.security.settings.rate_limit_per_min", 1),
+            patch("felixdl.security.time.time", side_effect=[100, 160]),
+        ):
+            self.assertFalse(_rate_limited("window-test-key"))
+            self.assertFalse(_rate_limited("window-test-key"))
 
 
 class BatchLimitTests(unittest.IsolatedAsyncioTestCase):
@@ -178,6 +197,10 @@ class ResolverInputTests(unittest.IsolatedAsyncioTestCase):
         ).decode()
         with self.assertRaisesRegex(UpstreamError, "iterations must be between"):
             kvs_decrypt(payload, "key")
+
+    def test_malformed_encrypted_payload_is_rejected_cleanly(self) -> None:
+        with self.assertRaisesRegex(UpstreamError, "cannot read encrypted player payload"):
+            kvs_decrypt("not-valid-base64!", "key")
 
 
 class CliEdgeCaseTests(unittest.TestCase):

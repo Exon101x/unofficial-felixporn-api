@@ -63,7 +63,7 @@ def _rate_limited(key: str) -> bool:
         for stale in [k for k, b in _hits.items() if not b or now - b[-1] > 120]:
             _hits.pop(stale, None)
     bucket = _hits[key]
-    while bucket and now - bucket[0] > 60:
+    while bucket and now - bucket[0] >= 60:
         bucket.popleft()
     if len(bucket) >= limit:
         return True

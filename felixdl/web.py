@@ -117,8 +117,12 @@ UI_HTML = """<!doctype html>
   let favorites = false;
   let browsePage = 1;
   let browseHasNext = false;
+  let sessionRevision = 0;
+  let browseRequest = 0;
 
   function showSignedIn(signedIn) {
+    sessionRevision += 1;
+    browseRequest += 1;
     login.hidden = signedIn;
     resolveForm.hidden = !signedIn;
     library.hidden = !signedIn;
@@ -131,6 +135,9 @@ UI_HTML = """<!doctype html>
       player.removeAttribute("src");
       player.load();
       result.hidden = true;
+      favorites = false;
+      browsePage = 1;
+      browseHasNext = false;
       collections.replaceChildren();
       browseItems.replaceChildren();
       playlistSelect.replaceChildren();
@@ -138,17 +145,20 @@ UI_HTML = """<!doctype html>
   }
 
   async function api(path, options = {}) {
+    const revision = sessionRevision;
     const response = await fetch(path, options);
     if (!response.ok) {
-      if (response.status === 401) showSignedIn(false);
+      if (response.status === 401 && revision === sessionRevision) showSignedIn(false);
       await responseError(response);
     }
     return response.status === 204 ? null : response.json();
   }
 
   async function refreshPlaylists(preferredId = null) {
+    const revision = sessionRevision;
     try {
       const data = await api("/api/playlists");
+      if (revision !== sessionRevision) return;
       const currentId = preferredId || playlistSelect.value;
       playlistSelect.replaceChildren();
       for (const item of data.playlists) {
@@ -163,23 +173,31 @@ UI_HTML = """<!doctype html>
       }
       document.querySelector("#deletePlaylist").disabled =
         !playlistSelect.selectedOptions.length || playlistSelect.selectedOptions[0].dataset.name === "Favorites";
-      if (data.playlists.length) await showPlaylist();
+      if (data.playlists.length) {
+        if (favorites) await showFavorites();
+        else await showPlaylist();
+      }
       else collections.replaceChildren();
     } catch (error) {
-      message.textContent = error.message;
+      if (revision === sessionRevision) message.textContent = error.message;
     }
   }
 
   async function showPlaylist() {
     if (!playlistSelect.value) return;
+    const revision = sessionRevision;
+    const playlistId = playlistSelect.value;
     favorites = false;
-    const data = await api(`/api/playlists/${encodeURIComponent(playlistSelect.value)}`);
-    renderItems(data.items);
+    const data = await api(`/api/playlists/${encodeURIComponent(playlistId)}`);
+    if (revision === sessionRevision && !favorites && playlistSelect.value === playlistId) {
+      renderItems(data.items, false, playlistId);
+    }
   }
 
-  function renderItems(items) {
+  function renderItems(items, fromFavorites, playlistId = null) {
     collections.replaceChildren();
     for (const item of items) {
+      const revision = sessionRevision;
       const li = document.createElement("li");
       const link = document.createElement("a");
       link.href = item.page_url;
@@ -189,16 +207,22 @@ UI_HTML = """<!doctype html>
       remove.className = "secondary";
       remove.textContent = "Remove";
       remove.addEventListener("click", async () => {
-        const route = favorites ? `/api/favorites/${item.video_id}` :
-          `/api/playlists/${encodeURIComponent(playlistSelect.value)}/items/${item.video_id}`;
+        const route = fromFavorites ? `/api/favorites/${item.video_id}` :
+          `/api/playlists/${encodeURIComponent(playlistId)}/items/${item.video_id}`;
         try {
           await api(route, {method: "DELETE"});
-          if (favorites) await showFavorites();
-          else {
+          if (revision !== sessionRevision) return;
+          if (fromFavorites && favorites) await showFavorites();
+          else if (!fromFavorites && !favorites && playlistSelect.value === playlistId) {
             await showPlaylist();
             await refreshPlaylists();
           }
-        } catch (error) { message.textContent = error.message; }
+          else {
+            return;
+          }
+        } catch (error) {
+          if (revision === sessionRevision) message.textContent = error.message;
+        }
       });
       li.append(link, " ", remove);
       collections.append(li);
@@ -206,9 +230,10 @@ UI_HTML = """<!doctype html>
   }
 
   async function showFavorites() {
+    const revision = sessionRevision;
     favorites = true;
     const data = await api("/api/favorites");
-    renderItems(data.items);
+    if (revision === sessionRevision && favorites) renderItems(data.items, true);
   }
 
   async function responseError(response) {
@@ -222,6 +247,8 @@ UI_HTML = """<!doctype html>
 
   login.addEventListener("submit", async (event) => {
     event.preventDefault();
+    const revision = ++sessionRevision;
+    browseRequest += 1;
     const button = document.querySelector("#loginButton");
     button.disabled = true;
     message.textContent = "Signing in…";
@@ -232,10 +259,11 @@ UI_HTML = """<!doctype html>
         body: JSON.stringify({api_key: document.querySelector("#key").value})
       });
       if (!response.ok) await responseError(response);
+      if (revision !== sessionRevision) return;
       document.querySelector("#key").value = "";
       showSignedIn(true);
     } catch (error) {
-      message.textContent = error.message;
+      if (revision === sessionRevision) message.textContent = error.message;
     } finally {
       button.disabled = false;
     }
@@ -243,13 +271,16 @@ UI_HTML = """<!doctype html>
 
   resolveForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    const revision = sessionRevision;
     const button = document.querySelector("#resolveButton");
     button.disabled = true;
     result.hidden = true;
     message.textContent = "Resolving video…";
     try {
       const params = new URLSearchParams({url: document.querySelector("#target").value});
-      video = await api(`/api/resolve?${params}`);
+      const resolved = await api(`/api/resolve?${params}`);
+      if (revision !== sessionRevision) return;
+      video = resolved;
       document.querySelector("#title").textContent = video.title;
       document.querySelector("#details").textContent =
         `${video.slug || video.id} · ID ${video.id}`;
@@ -266,7 +297,7 @@ UI_HTML = """<!doctype html>
       result.hidden = false;
       message.textContent = "";
     } catch (error) {
-      message.textContent = error.message;
+      if (revision === sessionRevision) message.textContent = error.message;
     } finally {
       button.disabled = false;
     }
@@ -284,15 +315,20 @@ UI_HTML = """<!doctype html>
 
   document.querySelector("#favorite").addEventListener("click", async () => {
     if (!video) return;
+    const revision = sessionRevision;
+    const target = video.page_url;
     try {
       await api("/api/favorites", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({target: video.page_url})
+        body: JSON.stringify({target})
       });
+      if (revision !== sessionRevision) return;
       message.textContent = "Added to favorites.";
       await refreshPlaylists();
-    } catch (error) { message.textContent = error.message; }
+    } catch (error) {
+      if (revision === sessionRevision) message.textContent = error.message;
+    }
   });
 
   document.querySelector("#addToPlaylist").addEventListener("click", async () => {
@@ -300,18 +336,25 @@ UI_HTML = """<!doctype html>
       message.textContent = "Create or select a playlist first.";
       return;
     }
+    const revision = sessionRevision;
+    const playlistId = playlistSelect.value;
+    const target = video.page_url;
     try {
-      await api(`/api/playlists/${encodeURIComponent(playlistSelect.value)}/items`, {
+      await api(`/api/playlists/${encodeURIComponent(playlistId)}/items`, {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({target: video.page_url})
+        body: JSON.stringify({target})
       });
+      if (revision !== sessionRevision) return;
       message.textContent = "Added to playlist.";
       await refreshPlaylists();
-    } catch (error) { message.textContent = error.message; }
+    } catch (error) {
+      if (revision === sessionRevision) message.textContent = error.message;
+    }
   });
 
   document.querySelector("#createPlaylist").addEventListener("click", async () => {
+    const revision = sessionRevision;
     const input = document.querySelector("#playlistName");
     const name = input.value.trim();
     if (!name) return;
@@ -321,26 +364,39 @@ UI_HTML = """<!doctype html>
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({name})
       });
+      if (revision !== sessionRevision) return;
       input.value = "";
       await refreshPlaylists(created.id);
       message.textContent = "Playlist created.";
-    } catch (error) { message.textContent = error.message; }
+    } catch (error) {
+      if (revision === sessionRevision) message.textContent = error.message;
+    }
   });
 
-  playlistSelect.addEventListener("change", () => showPlaylist().catch((error) => {
-    message.textContent = error.message;
-  }));
+  playlistSelect.addEventListener("change", () => {
+    const revision = sessionRevision;
+    showPlaylist().catch((error) => {
+      if (revision === sessionRevision) message.textContent = error.message;
+    });
+  });
 
   document.querySelector("#deletePlaylist").addEventListener("click", async () => {
     if (!playlistSelect.value || playlistSelect.selectedOptions[0].dataset.name === "Favorites") return;
+    const revision = sessionRevision;
+    const playlistId = playlistSelect.value;
     try {
-      await api(`/api/playlists/${encodeURIComponent(playlistSelect.value)}`, {method: "DELETE"});
+      await api(`/api/playlists/${encodeURIComponent(playlistId)}`, {method: "DELETE"});
+      if (revision !== sessionRevision) return;
       await refreshPlaylists();
       message.textContent = "Playlist deleted.";
-    } catch (error) { message.textContent = error.message; }
+    } catch (error) {
+      if (revision === sessionRevision) message.textContent = error.message;
+    }
   });
 
   async function loadBrowse(page = 1) {
+    const revision = sessionRevision;
+    const request = ++browseRequest;
     const params = new URLSearchParams({page: String(page), sort: document.querySelector("#browseSort").value});
     const fields = {
       q: "#browseQuery", category: "#browseCategory", tag: "#browseTag",
@@ -351,29 +407,36 @@ UI_HTML = """<!doctype html>
       const value = document.querySelector(selector).value.trim();
       if (value) params.set(name, value);
     }
-    const data = await api(`/api/browse?${params}`);
-    browsePage = data.page;
-    browseHasNext = Boolean(data.next_page);
-    document.querySelector("#browsePage").textContent =
-      `Page ${data.page} · ${data.returned} shown (${data.count} matching on this upstream page)`;
-    document.querySelector("#browsePrevious").disabled = browsePage <= 1;
-    document.querySelector("#browseNext").disabled = !browseHasNext;
-    browseItems.replaceChildren();
-    for (const item of data.items) {
-      const li = document.createElement("li");
-      const link = document.createElement("a");
-      link.href = item.page_url;
-      link.textContent = item.title;
-      const load = document.createElement("button");
-      load.type = "button";
-      load.className = "secondary";
-      load.textContent = "Resolve";
-      load.addEventListener("click", () => {
-        document.querySelector("#target").value = item.page_url;
-        resolveForm.requestSubmit();
-      });
-      li.append(link, " ", load);
-      browseItems.append(li);
+    try {
+      const data = await api(`/api/browse?${params}`);
+      if (revision !== sessionRevision || request !== browseRequest) return;
+      browsePage = data.page;
+      browseHasNext = Boolean(data.next_page);
+      document.querySelector("#browsePage").textContent =
+        `Page ${data.page} · ${data.returned} shown (${data.count} matching on this upstream page)`;
+      document.querySelector("#browsePrevious").disabled = browsePage <= 1;
+      document.querySelector("#browseNext").disabled = !browseHasNext;
+      browseItems.replaceChildren();
+      for (const item of data.items) {
+        const li = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = item.page_url;
+        link.textContent = item.title;
+        const load = document.createElement("button");
+        load.type = "button";
+        load.className = "secondary";
+        load.textContent = "Resolve";
+        load.addEventListener("click", () => {
+          document.querySelector("#target").value = item.page_url;
+          resolveForm.requestSubmit();
+        });
+        li.append(link, " ", load);
+        browseItems.append(li);
+      }
+    } catch (error) {
+      if (revision === sessionRevision && request === browseRequest) {
+        message.textContent = error.message;
+      }
     }
   }
 
@@ -388,18 +451,32 @@ UI_HTML = """<!doctype html>
     if (browseHasNext) loadBrowse(browsePage + 1).catch((error) => { message.textContent = error.message; });
   });
   document.querySelector("#showFavorites").addEventListener("click", () => {
-    showFavorites().catch((error) => { message.textContent = error.message; });
+    const revision = sessionRevision;
+    showFavorites().catch((error) => {
+      if (revision === sessionRevision) message.textContent = error.message;
+    });
   });
 
   document.querySelector("#logout").addEventListener("click", async () => {
-    await fetch("/ui/session", {method: "DELETE"});
-    player.removeAttribute("src");
-    player.load();
-    result.hidden = true;
     showSignedIn(false);
+    const revision = sessionRevision;
+    try {
+      const response = await fetch("/ui/session", {method: "DELETE"});
+      if (!response.ok) await responseError(response);
+    } catch (error) {
+      if (revision === sessionRevision) message.textContent = error.message;
+    }
   });
 
-  fetch("/ui/session").then((response) => showSignedIn(response.ok));
+  const initialRevision = sessionRevision;
+  fetch("/ui/session").then((response) => {
+    if (initialRevision === sessionRevision) showSignedIn(response.ok);
+  }).catch((error) => {
+    if (initialRevision === sessionRevision) {
+      showSignedIn(false);
+      message.textContent = error.message;
+    }
+  });
 </script>
 </body>
 </html>

@@ -10,7 +10,18 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from felixdl import cli, main
+from felixdl.cache import TTLCache
 from felixdl.resolver import Quality, Resolver, VideoInfo
+
+
+class CacheSizeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_size_excludes_and_prunes_expired_entries(self) -> None:
+        cache = TTLCache()
+        with patch("felixdl.cache.time.time", return_value=100):
+            await cache.set("expired", "value", ttl=1)
+        with patch("felixdl.cache.time.time", return_value=102):
+            self.assertEqual(await cache.size(), 0)
+            self.assertEqual(cache._data, {})
 
 
 class CacheExpiryTests(unittest.IsolatedAsyncioTestCase):
@@ -112,14 +123,16 @@ class StreamSlotReleaseTests(unittest.IsolatedAsyncioTestCase):
     async def test_slot_is_released_when_body_never_starts(self) -> None:
         semaphore = asyncio.Semaphore(1)
         request = SimpleNamespace(method="GET", headers={})
+        upstream = self._upstream()
         with (
             patch.object(main, "_stream_sem", semaphore),
-            patch.object(main, "_open_upstream", new=AsyncMock(return_value=(self._upstream(), self._info()))),
+            patch.object(main, "_open_upstream", new=AsyncMock(return_value=(upstream, self._info()))),
         ):
             response = await main._pipe("424242-720", request, None, False)
             # the client went away before the body was iterated
             await response.background()
 
+        upstream.aclose.assert_awaited_once()
         await asyncio.wait_for(semaphore.acquire(), timeout=1)
         semaphore.release()
 

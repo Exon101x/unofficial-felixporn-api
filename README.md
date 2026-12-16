@@ -34,70 +34,109 @@
 | **Metrics** | Admin-only route request counts, status counts and average latency |
 | **CLI** | Guided download plus `status`, `resolve`, `search`, `download`, and retrying `queue` |
 | **Async helper** | `async_batch_download()` for concurrent, retrying downloads from Python |
+| **Library** | `Api` object for embedding the resolver and the downloader in your own code |
 | **UI template** | `felixdl/ui.py`, a reusable terminal look with no extra package |
 | **Deploy** | Docker, docker compose, systemd and nginx examples |
 | **Tests** | Unit tests in CI and `scripts/selftest.py` for live upstream checks |
 
 ---
 
-# Installation
+# Use Felixdl
+
+## Use it inside another project (no separate server)
+
+Install Felixdl as a regular dependency of your Python application:
+
+```bash
+python -m pip install felixdl
+```
+
+Or add it to your project's `pyproject.toml`:
+
+```toml
+[project]
+dependencies = [
+    "felixdl>=1.2,<2",
+]
+```
+
+The base package includes resolving and downloading. It does not require
+FastAPI, an API key, or a separately deployed Felixdl service. Your application
+calls the upstream site directly from its own runtime, so that environment
+needs outbound network access. Reuse an `Api` instance to keep one client and
+an in-memory resolve cache in async applications:
+
+```python
+import asyncio
+from felixdl import Api, NotFound, UpstreamError
+
+async def main():
+    try:
+        async with Api() as api:
+            info = await api.resolve("spilt-milk")  # also accepts URL or numeric ID
+            print(info.title, info.available())
+            result = await api.download(info, "clip.mp4", quality="1080")
+            print(f"Saved {result.bytes} bytes to {result.path}")
+    except NotFound as exc:
+        print(f"Video or quality not found: {exc}")
+    except UpstreamError as exc:
+        print(f"Could not resolve or download: {exc}")
+
+asyncio.run(main())
+```
+
+For a blocking application or script, use the explicit sync methods:
+
+```python
+from felixdl import Api
+
+api = Api()
+try:
+    info = api.resolve_sync("spilt-milk")
+    result = api.download_sync(info, "clip.mp4", quality="1080")
+    print(info.title, result.bytes)
+finally:
+    api.close()
+```
+
+The `*_sync()` methods run each operation on its own short-lived client. Use
+the async methods above when you want to reuse one client and its cache across
+multiple operations.
+
+`Api.browse()` lists or searches upstream videos; `Api.download()` writes a
+complete file by default and supports progress,
+byte limits, and resuming. `Api.stream()` yields chunks for your own storage,
+web response, or processing pipeline. For one-off calls, use `resolve()` /
+`resolve_sync()`; for lower-level control, use `Resolver`. A stale CDN link is
+automatically resolved once more. Always close a reused client with `with`,
+`async with`, `close()`, or `aclose()`.
+
+The optional `async_batch_download()` helper is different: it downloads through
+a running Felixdl HTTP API and therefore takes that server's URL and API key.
+You do not need it to embed direct resolving and downloading in your project.
+For FastAPI/Flask integration, worker patterns, errors, and settings, see
+[docs/EMBED.md](docs/EMBED.md). If your runtime needs an outbound proxy, set
+`FELIX_PROXY` there; use a stable egress IP while resolved links are in use.
+
+## Run a separate HTTP API (optional)
+
+If you want a shared API for other machines or non-Python applications, install
+the server extra with `python -m pip install "felixdl[server]"` or deploy this
+repository with Docker. For a Docker deployment:
 
 ```bash
 git clone https://github.com/Exon101x/unofficial-felixporn-api
 cd unofficial-felixporn-api
 cp .env.example .env
-sed -i "s/^FELIX_API_KEYS=.*/FELIX_API_KEYS=$(openssl rand -hex 24)/" .env
-chmod 600 .env
+# Set a private FELIX_API_KEYS value in .env before exposing the service.
 docker compose up -d --build
-curl --fail --silent http://localhost:8000/healthz
 ```
 
-The sample environment file leaves the key empty. The command above sets a
-random key and keeps `.env` private and out of git. Open
-`http://localhost:8000/ui`, sign in with that key, then paste a video URL, slug
-or ID to resolve and play it.
-
-Swagger UI: `http://<host>:8000/docs`. For settings and reverse-proxy guidance,
-see [docs/DEPLOY.md](docs/DEPLOY.md).
-
-## Use it as a package
-
-```bash
-pip install felixdl              # the resolver only
-pip install felixdl[server]      # resolver + FastAPI server
-```
-
-```python
-import asyncio
-from felixdl import resolve
-
-info = asyncio.run(resolve("spilt-milk"))
-print(info.title)
-for quality in info.qualities:
-    print(quality.label, quality.cdn_url)
-```
-
-`resolve_sync()` is the blocking version. For queued downloads, use
-`async_batch_download()` with `api_url`, `api_key`, and a list of URLs, slugs or
-IDs. For repeated async resolves, reuse a
-`Resolver` and close it when finished:
-
-```python
-import asyncio
-from felixdl import Resolver
-
-async def main():
-    resolver = Resolver()
-    try:
-        info = await resolver.resolve("spilt-milk")
-        print(info.title)
-    finally:
-        await resolver.aclose()
-
-asyncio.run(main())
-```
-
-Set `FELIX_PROXY` in the environment for a sticky outbound proxy.
+This server deployment is optional and is not needed for the embedded library
+workflow above. Open `http://localhost:8000/ui` to use the browser interface,
+or call the HTTP API from your application. For settings and reverse-proxy
+guidance, see [docs/DEPLOY.md](docs/DEPLOY.md); for endpoints, see
+[docs/API.md](docs/API.md).
 
 ---
 
@@ -187,6 +226,7 @@ for proxy configuration notes.
 | [docs/CAUTION.md](docs/CAUTION.md) | lawful use, site rules, keys, proxies |
 | [docs/API.md](docs/API.md) | endpoints, authentication, errors, client examples |
 | [docs/CLI.md](docs/CLI.md) | CLI commands and flags |
+| [docs/EMBED.md](docs/EMBED.md) | `Api` object, download, stream, FastAPI and Flask examples |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Docker, systemd, nginx, settings, proxy |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | common errors and how to diagnose them |
 | [felixdl/cli.py](felixdl/cli.py) | terminal client implementation |

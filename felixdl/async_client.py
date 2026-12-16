@@ -128,6 +128,16 @@ async def async_batch_download(
                             "attempts": attempt + 1,
                         }
                         return
+                    except Exception as exc:
+                        if partial:
+                            partial.unlink(missing_ok=True)
+                        results[index] = {
+                            "target": target,
+                            "ok": False,
+                            "error": f"{type(exc).__name__}: {exc}",
+                            "attempts": attempt + 1,
+                        }
+                        return
 
         await asyncio.gather(*(one(index, str(target)) for index, target in enumerate(targets)))
     return [result or {"target": str(targets[index]), "ok": False, "error": "download did not complete"} for index, result in enumerate(results)]
