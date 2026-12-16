@@ -13,6 +13,8 @@ from unittest.mock import AsyncMock, patch
 
 import httpx
 
+from felixdl import storage
+
 from felixdl import cli, main, ui
 from felixdl.async_client import async_batch_download
 from felixdl.config import _bool, _positive_int
@@ -63,6 +65,25 @@ class RateLimitWindowTests(unittest.TestCase):
         ):
             self.assertFalse(_rate_limited("window-test-key"))
             self.assertFalse(_rate_limited("window-test-key"))
+
+
+class PlaylistOwnerIsolationTests(unittest.TestCase):
+    def test_add_remove_and_read_require_playlist_owner(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("felixdl.storage.settings.database_path", str(Path(directory) / "owner.sqlite3")):
+                first = storage.create_playlist("owner-a", "Private")
+                item = {
+                    "id": "123",
+                    "slug": "example",
+                    "title": "Example",
+                    "page_url": "https://example.test/video/example/",
+                    "thumbnail": None,
+                }
+                self.assertFalse(storage.add_playlist_item("owner-b", first["id"], item))
+                self.assertFalse(storage.remove_playlist_item("owner-b", first["id"], "123"))
+                self.assertIsNone(storage.playlist("owner-b", first["id"]))
+                self.assertTrue(storage.add_playlist_item("owner-a", first["id"], item))
+                self.assertTrue(storage.remove_playlist_item("owner-a", first["id"], "123"))
 
 
 class CacheExpiryReportingTests(unittest.IsolatedAsyncioTestCase):
@@ -227,6 +248,19 @@ class ResolverInputTests(unittest.IsolatedAsyncioTestCase):
     def test_malformed_encrypted_payload_is_rejected_cleanly(self) -> None:
         with self.assertRaisesRegex(UpstreamError, "cannot read encrypted player payload"):
             kvs_decrypt("not-valid-base64!", "key")
+
+    def test_kdf_rejects_invalid_iv_before_derivation(self) -> None:
+        payload = base64.b64encode(
+            json.dumps(
+                {
+                    "salt": "00",
+                    "iv": "00",
+                    "ciphertext": "00" * 16,
+                }
+            ).encode()
+        ).decode()
+        with self.assertRaisesRegex(UpstreamError, "iv must be exactly 16 bytes"):
+            kvs_decrypt(payload, "key")
 
 
 class CliEdgeCaseTests(unittest.TestCase):

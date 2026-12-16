@@ -37,6 +37,13 @@ def _positive_int(name: str, default: int) -> int:
     return value
 
 
+def _non_negative_int(name: str, default: int) -> int:
+    value = _int(name, default)
+    if value < 0:
+        raise ValueError(f"{name} must be zero or a positive integer")
+    return value
+
+
 class Settings:
     # upstream
     base_url: str = os.environ.get("FELIX_BASE_URL", "https://www.felixporn.com").rstrip("/")
@@ -52,11 +59,11 @@ class Settings:
     public_base_url: str = os.environ.get("FELIX_PUBLIC_BASE_URL", "").rstrip("/")
 
     # caching
-    resolve_ttl: int = _int("FELIX_RESOLVE_TTL", 900)          # fallback TTL when upstream gives none
-    max_cache_entries: int = _int("FELIX_MAX_CACHE", 2000)
+    resolve_ttl: int = _non_negative_int("FELIX_RESOLVE_TTL", 900)  # fallback TTL when upstream gives none
+    max_cache_entries: int = _non_negative_int("FELIX_MAX_CACHE", 2000)
 
     # limits
-    rate_limit_per_min: int = _int("FELIX_RATE_LIMIT", 120)    # per API key, metadata endpoints
+    rate_limit_per_min: int = _non_negative_int("FELIX_RATE_LIMIT", 120)  # per API key, metadata endpoints
     max_streams: int = _positive_int("FELIX_MAX_STREAMS", 32)  # concurrent byte pipes
     max_batch: int = _positive_int("FELIX_MAX_BATCH", 20)
 

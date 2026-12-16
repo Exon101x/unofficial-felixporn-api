@@ -94,17 +94,22 @@ def kvs_decrypt(payload: str, key: str) -> str:
         rounds = int(data.get("iterations", 999))
         if not 1 <= rounds <= _MAX_KDF_ITERATIONS:
             raise ValueError(f"iterations must be between 1 and {_MAX_KDF_ITERATIONS}")
-        if len(salt) == 0:
+        if not salt:
             raise ValueError("salt must not be empty")
+        if len(salt) > 1024:
+            raise ValueError("salt is too large")
         if len(iv) != 16:
             raise ValueError("iv must be exactly 16 bytes")
-        if len(blob) == 0 or len(blob) % 16 != 0:
+        if not blob or len(blob) % 16:
             raise ValueError("ciphertext must contain complete AES blocks")
-    except (binascii.Error, json.JSONDecodeError, UnicodeDecodeError, ValueError, KeyError, TypeError) as exc:
+    except (binascii.Error, ValueError, KeyError, TypeError) as exc:
         raise UpstreamError(f"cannot read encrypted player payload: {exc}") from exc
-    derived = hashlib.pbkdf2_hmac("sha512", key.encode(), salt, rounds, 32)
-    dec = Cipher(algorithms.AES(derived), modes.CBC(iv)).decryptor()
-    raw = dec.update(blob) + dec.finalize()
+    try:
+        derived = hashlib.pbkdf2_hmac("sha512", key.encode(), salt, rounds, 32)
+        dec = Cipher(algorithms.AES(derived), modes.CBC(iv)).decryptor()
+        raw = dec.update(blob) + dec.finalize()
+    except (ValueError, TypeError) as exc:
+        raise UpstreamError(f"cannot decrypt player payload: {exc}") from exc
     try:
         return _unpad(raw).decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -355,6 +360,8 @@ class Resolver:
             payload = r.json() or {}
         except ValueError as exc:
             raise UpstreamError(f"ok.ru answer is not JSON: {r.text[:80]!r}") from exc
+        if not isinstance(payload, dict):
+            raise UpstreamError("ok.ru answer is not a JSON object")
         if payload.get("error_code"):
             # e.g. IP_BLOCKED: this exit IP may not call video.get
             raise UpstreamError(f"ok.ru refused the lookup: {payload.get('error_msg') or payload['error_code']}")
@@ -365,6 +372,8 @@ class Resolver:
         seen: set[str] = set()
         for field_name, label, height in _OK_QUALITIES:
             for video in videos:
+                if not isinstance(video, dict):
+                    continue
                 link = video.get(field_name)
                 if not link or not str(link).startswith("http") or label in seen:
                     continue
