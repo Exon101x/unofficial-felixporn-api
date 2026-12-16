@@ -31,6 +31,11 @@ class CacheExpiryTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIsNone(main._cache_ttl(info))
 
+    def test_app_version_matches_package_version(self) -> None:
+        from felixdl import __version__
+
+        self.assertEqual(main.app.version, __version__)
+
     async def test_links_near_expiry_are_not_cached(self) -> None:
         now = time.time()
         info = VideoInfo(
@@ -258,6 +263,9 @@ class BrowserUITests(unittest.IsolatedAsyncioTestCase):
                 page = await client.get("/ui")
                 self.assertEqual(page.status_code, 200)
                 self.assertIn("Resolve video", page.text)
+                self.assertIn("Your media workspace", page.text)
+                self.assertIn("Private by design", page.text)
+                self.assertIn('id="browseForm"', page.text)
                 self.assertEqual(
                     (await client.post("/ui/session", json={"api_key": "wrong"})).status_code,
                     401,

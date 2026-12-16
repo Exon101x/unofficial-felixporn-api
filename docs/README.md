@@ -8,6 +8,7 @@ running or sharing the service.
 | [CAUTION.md](CAUTION.md) | lawful use, adults only, site rules, keys, proxies | before the first run |
 | [Browser UI](API.md#browser-interface) (`/ui`) | resolve, play and download from a browser | you want a browser workflow |
 | [API.md](API.md) | endpoints, auth, status codes, response fields | you call the API |
+| [EMBED.md](EMBED.md) | use the resolver directly from another Python project | you do not want to deploy the server |
 | [CLI.md](CLI.md) | commands, flags and examples for the terminal client | you prefer the terminal |
 | [DEPLOY.md](DEPLOY.md) | Docker, systemd, nginx, outbound proxy, sizing | you put it on a server |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | each error message and its fix | something returns an error |
@@ -24,7 +25,7 @@ Also at the repo root:
 
 1. Read [CAUTION.md](CAUTION.md).
 2. Follow the [README quick start](../README.md#installation).
-3. Use the browser at `/ui`, follow [API.md](API.md), or try the [CLI](CLI.md).
+3. Use the browser at `/ui`, follow [API.md](API.md), try the [CLI](CLI.md), or embed the library with [EMBED.md](EMBED.md).
 4. For a server deployment, follow [DEPLOY.md](DEPLOY.md).
 5. If something fails, check [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 

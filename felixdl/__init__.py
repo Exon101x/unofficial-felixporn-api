@@ -16,10 +16,16 @@ from __future__ import annotations
 
 import asyncio
 
+__version__ = "1.0.2"
+
+from .api import Api, DownloadResult
 from .async_client import async_batch_download
 from .resolver import NotFound, Quality, Resolver, UpstreamError, VideoInfo
 
 __all__ = [
+    "__version__",
+    "Api",
+    "DownloadResult",
     "NotFound",
     "Quality",
     "Resolver",

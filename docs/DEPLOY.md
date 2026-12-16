@@ -15,8 +15,10 @@ curl --fail --silent http://localhost:8000/healthz
 ```
 
 The sample key is a placeholder; replace it before exposing the service. Keep
-`.env` private. Set `FELIX_PUBLIC_BASE_URL` when a reverse proxy sits in front,
-so absolute links in JSON use the public URL.
+`.env` private. Set `FELIX_PUBLIC_BASE_URL` to a trusted public URL when absolute
+links are needed (especially behind a reverse proxy). Without it, response links
+are relative; the service does not trust incoming `Host` or `X-Forwarded-*`
+headers to construct public URLs.
 
 Useful Docker commands:
 
@@ -72,7 +74,7 @@ large downloads crawl.
 | `FELIX_API_KEYS` | generated if empty | Comma-separated accepted keys; generated keys change on each boot |
 | `FELIX_ADMIN_KEY` | disabled | Separate secret for managed-key administration and metrics |
 | `FELIX_DATABASE_PATH` | `felixdl.sqlite3` | SQLite file for managed keys, favorites and playlists |
-| `FELIX_PUBLIC_BASE_URL` | derived from request | Public base URL used in absolute response links |
+| `FELIX_PUBLIC_BASE_URL` | empty | Trusted public base URL used to make response links absolute; otherwise links are relative |
 | `FELIX_BASE_URL` | `https://www.felixporn.com` | Upstream site base URL |
 | `FELIX_USER_AGENT` | built-in browser user agent | User-Agent sent upstream |
 | `FELIX_RESOLVE_TTL` | `900` | Fallback cache TTL in seconds when upstream gives no expiry; with upstream expiry, raises the six-hour cache cap when set higher |

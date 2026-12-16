@@ -81,6 +81,10 @@ Response fields:
 | `qualities[].direct` | the raw CDN link, tied to the resolving IP |
 | `qualities[].direct_expires_at` | unix time when the direct link dies |
 
+`stream_url` and `download_url` are relative paths unless
+`FELIX_PUBLIC_BASE_URL` is configured. Clients outside a browser should resolve
+relative paths against the Felixdl API base URL.
+
 When upstream supplies an expiry, links are cached for up to six hours by
 default (or longer if `FELIX_RESOLVE_TTL` is higher), with a 10-minute safety
 margin before the earliest link expiry. If upstream supplies no expiry,
@@ -216,6 +220,7 @@ Python:
 
 ```python
 import requests
+from urllib.parse import urljoin
 
 BASE, KEY = "http://localhost:8000", "YOUR_KEY"
 response = requests.get(
@@ -227,7 +232,7 @@ response.raise_for_status()
 info = response.json()
 
 best = info["qualities"][-1]
-with requests.get(best["stream_url"], headers={"X-API-Key": KEY}, stream=True) as r:
+with requests.get(urljoin(BASE, best["stream_url"]), headers={"X-API-Key": KEY}, stream=True) as r:
     r.raise_for_status()
     with open("out.mp4", "wb") as fh:
         for chunk in r.iter_content(1 << 20):
@@ -247,7 +252,9 @@ const info = await fetch(`${BASE}/api/resolve?url=spilt-milk`, {
   return r.json();
 });
 
-const res = await fetch(info.qualities.at(-1).stream_url, { headers: { "X-API-Key": KEY } });
+const res = await fetch(new URL(info.qualities.at(-1).stream_url, BASE), {
+  headers: { "X-API-Key": KEY },
+});
 if (!res.ok) throw new Error(`Download failed: HTTP ${res.status}`);
 const buf = Buffer.from(await res.arrayBuffer());
 require("fs").writeFileSync("out.mp4", buf);

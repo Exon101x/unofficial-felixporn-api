@@ -16,6 +16,7 @@ import httpx
 from felixdl import cli, main, ui
 from felixdl.async_client import async_batch_download
 from felixdl.config import _bool, _positive_int
+from felixdl.cache import TTLCache
 from felixdl.resolver import (
     NotFound,
     Quality,
@@ -26,6 +27,7 @@ from felixdl.resolver import (
     kvs_decrypt,
     parse_listing,
 )
+from felixdl.security import _hits, _rate_limited
 from felixdl.tui import Menu
 
 
@@ -43,6 +45,31 @@ class ConfigurationTests(unittest.TestCase):
             with self.subTest(name=name), patch.dict("os.environ", {name: "0"}):
                 with self.assertRaisesRegex(ValueError, "must be at least 1"):
                     _positive_int(name, 10)
+
+
+class CacheExpiryReportingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_size_prunes_expired_entries(self) -> None:
+        cache = TTLCache()
+        with patch("felixdl.cache.time.time", side_effect=[100.0, 102.0]):
+            await cache.set("expired", "value", 1)
+            self.assertEqual(await cache.size(), 0)
+
+    def test_negative_capacity_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "zero or a positive"):
+            TTLCache(-1)
+
+
+class RateLimitWindowTests(unittest.TestCase):
+    def test_hit_expires_at_exactly_sixty_seconds(self) -> None:
+        _hits.clear()
+        with (
+            patch("felixdl.security.settings.api_keys", ["rate-window-key"]),
+            patch("felixdl.security.settings.rate_limit_per_min", 1),
+            patch("felixdl.security.time.time", side_effect=[100.0, 160.0]),
+        ):
+            self.assertFalse(_rate_limited("rate-window-key"))
+            self.assertFalse(_rate_limited("rate-window-key"))
+        _hits.clear()
 
 
 class BatchLimitTests(unittest.IsolatedAsyncioTestCase):

@@ -26,6 +26,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
+from . import __version__
 from .cache import TTLCache
 from .config import settings
 from .resolver import NotFound, Resolver, UpstreamError, VideoInfo, _normalise_target
@@ -60,7 +61,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="FelixPorn Downloader API",
-    version="1.0.0",
+    version=__version__,
     description=(
         "Resolve felixporn videos to CDN links and stream/download them through a proxy. "
         "Send your key as `X-API-Key` header, or `?key=` for browser/download-manager use."
@@ -181,20 +182,10 @@ async def get_info(target: str, *, force: bool = False) -> VideoInfo:
         return info
 
 
-_HOST_RE = re.compile(r"^[A-Za-z0-9.\-:]+(?:\[[0-9A-Fa-f:]+\])?$")
-
-
-def _public_base(request: Request) -> str:
-    if settings.public_base_url:
-        return settings.public_base_url
-    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme).lower()
-    if proto not in ("http", "https"):
-        proto = request.url.scheme
-    host = request.headers.get("host") or request.url.netloc
-    # a spoofed Host header must not become part of the links we hand out
-    if not _HOST_RE.match(host):
-        host = request.url.netloc
-    return f"{proto}://{host}"
+def _public_base(_request: Request) -> str:
+    # Never derive public links from untrusted Host or X-Forwarded-* headers.
+    # Relative links work without configuration; deployments can set a trusted base.
+    return settings.public_base_url
 
 
 def _safe_filename(name: str, fallback: str) -> str:
@@ -342,6 +333,8 @@ async def api_create_playlist(
     name = str(payload.get("name", "")).strip()
     if not name or len(name) > 64:
         raise HTTPException(status_code=400, detail="name must be 1-64 characters")
+    if name.casefold() == "favorites":
+        raise HTTPException(status_code=400, detail="'Favorites' is a reserved playlist name")
     try:
         playlist = storage.create_playlist(key_owner(key), name)
     except sqlite3.IntegrityError as exc:

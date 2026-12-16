@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "felixdl"
-version = "1.0.2"
+dynamic = ["version"]
 description = "Resolve felixporn video pages to direct CDN links"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -50,6 +50,9 @@ Changelog = "https://github.com/Exon101x/unofficial-felixporn-api/blob/main/CHAN
 
 [tool.hatch.build.targets.wheel]
 packages = ["felixdl"]
+
+[tool.hatch.version]
+path = "felixdl/__init__.py"
 
 [tool.hatch.build.targets.sdist]
 include = ["felixdl", "README.md", "LICENSE", "docs"]

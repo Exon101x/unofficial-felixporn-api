@@ -34,6 +34,7 @@
 | **Metrics** | Admin-only route request counts, status counts and average latency |
 | **CLI** | Guided download plus `status`, `resolve`, `search`, `download`, and retrying `queue` |
 | **Async helper** | `async_batch_download()` for concurrent, retrying downloads from Python |
+| **In-process API** | Resolve, browse, stream and download without deploying a server or using a Felixdl API key |
 | **UI template** | `felixdl/ui.py`, a reusable terminal look with no extra package |
 | **Deploy** | Docker, docker compose, systemd and nginx examples |
 | **Tests** | Unit tests in CI and `scripts/selftest.py` for live upstream checks |
@@ -79,23 +80,26 @@ for quality in info.qualities:
 
 `resolve_sync()` is the blocking version. For queued downloads, use
 `async_batch_download()` with `api_url`, `api_key`, and a list of URLs, slugs or
-IDs. For repeated async resolves, reuse a
-`Resolver` and close it when finished:
+IDs when using a running Felixdl server. For resolving, browsing and downloading
+directly without a Felixdl server or Felixdl API key, use `Api`:
 
 ```python
 import asyncio
-from felixdl import Resolver
+from felixdl import Api
 
 async def main():
-    resolver = Resolver()
-    try:
-        info = await resolver.resolve("spilt-milk")
+    async with Api() as api:
+        info = await api.resolve("spilt-milk")
         print(info.title)
-    finally:
-        await resolver.aclose()
+        result = await api.download(info, "spilt-milk.mp4", quality="720")
+        print(result.complete, result.bytes)
 
 asyncio.run(main())
 ```
+
+For blocking code, use `with Api() as api:` and call `resolve_sync()` or
+`download_sync()`. See [docs/EMBED.md](docs/EMBED.md) for browsing, streaming,
+resume and lifecycle examples.
 
 Set `FELIX_PROXY` in the environment for a sticky outbound proxy.
 
@@ -186,6 +190,7 @@ for proxy configuration notes.
 | [docs/README.md](docs/README.md) | documentation index and reading order |
 | [docs/CAUTION.md](docs/CAUTION.md) | lawful use, site rules, keys, proxies |
 | [docs/API.md](docs/API.md) | endpoints, authentication, errors, client examples |
+| [docs/EMBED.md](docs/EMBED.md) | use Felixdl from another Python project without its server |
 | [docs/CLI.md](docs/CLI.md) | CLI commands and flags |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Docker, systemd, nginx, settings, proxy |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | common errors and how to diagnose them |
