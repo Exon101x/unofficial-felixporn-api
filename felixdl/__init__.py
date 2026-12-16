@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import asyncio
 
-__version__ = "1.0.2"
+__version__ = "1.2.0"
 
 from .api import Api, DownloadResult
 from .async_client import async_batch_download

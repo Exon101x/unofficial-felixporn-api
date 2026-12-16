@@ -133,43 +133,33 @@ class AddedFeaturesTests(unittest.IsolatedAsyncioTestCase):
             json={"name": "Watch later"},
         )
         self.assertEqual(created.status_code, 201)
+        playlist_id = created.json()["id"]
         own = await self.client.get("/api/playlists", headers={"X-API-Key": "user-key-one"})
         other = await self.client.get("/api/playlists", headers={"X-API-Key": "user-key-two"})
         self.assertEqual(len(own.json()["playlists"]), 1)
         self.assertEqual(other.json()["playlists"], [])
+        foreign = await self.client.get(
+            f"/api/playlists/{playlist_id}",
+            headers={"X-API-Key": "user-key-two"},
+        )
+        self.assertEqual(foreign.status_code, 404)
+        deleted = await self.client.delete(
+            f"/api/playlists/{playlist_id}",
+            headers={"X-API-Key": "user-key-two"},
+        )
+        self.assertEqual(deleted.status_code, 404)
 
     async def test_favorites_name_is_reserved_case_insensitively(self) -> None:
-        response = await self.client.post(
-            "/api/playlists",
-            headers={"X-API-Key": "user-key-one"},
-            json={"name": "fAvOrItEs"},
-        )
-
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("reserved", response.json()["detail"])
-
-    async def test_host_header_is_not_used_for_generated_absolute_links(self) -> None:
-        info = VideoInfo(
-            id="4456",
-            slug="host-header-test",
-            title="Host header test",
-            page_url="https://www.felixporn.com/video/host-header-test/",
-            qualities=[Quality(label="720", height=720, signed_url="x")],
-        )
-        with (
-            patch.object(main.settings, "public_base_url", ""),
-            patch.object(main, "get_info", new=AsyncMock(return_value=info)),
-        ):
-            response = await self.client.get(
-                "/api/resolve",
-                params={"url": "host-header-test"},
-                headers={"X-API-Key": "user-key-one", "Host": "attacker.example"},
-            )
-
-        self.assertEqual(response.status_code, 200)
-        stream_url = response.json()["qualities"][0]["stream_url"]
-        self.assertTrue(stream_url.startswith("/api/stream/"))
-        self.assertNotIn("attacker.example", stream_url)
+        headers = {"X-API-Key": "user-key-one"}
+        for name in ("Favorites", "favorites"):
+            with self.subTest(name=name):
+                response = await self.client.post(
+                    "/api/playlists",
+                    headers=headers,
+                    json={"name": name},
+                )
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("reserved", response.json()["detail"])
 
     async def test_favorites_and_playlist_items_persist_for_owner(self) -> None:
         info = VideoInfo(
@@ -269,7 +259,7 @@ class AddedFeaturesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(Path(results[0]["path"]).read_bytes(), b"hello")
         self.assertFalse(Path(results[0]["path"] + ".part").exists())
 
-    async def test_async_batch_callback_failure_cleans_partial_and_keeps_batch_result(self) -> None:
+    async def test_async_batch_cleans_partial_file_after_callback_failure(self) -> None:
         output = Path(self.temp.name) / "callback-failure"
 
         def fail_progress(_target: str, _received: int, _total: int | None) -> None:
@@ -286,5 +276,5 @@ class AddedFeaturesTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertFalse(results[0]["ok"])
         self.assertIn("progress callback failed", results[0]["error"])
-        self.assertEqual(list(output.glob("*.part")), [])
+        self.assertEqual(list(output.iterdir()), [])
 

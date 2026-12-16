@@ -665,23 +665,32 @@ async def _pipe(ident: str, request: Request, quality_override: str | None, atta
             release_slot()
         return Response(status_code=upstream.status_code, headers=headers)
 
+    closed = False
+
+    async def close_upstream() -> None:
+        nonlocal closed
+        if closed:
+            return
+        closed = True
+        try:
+            await upstream.aclose()
+        finally:
+            release_slot()
+
     async def body() -> AsyncIterator[bytes]:
         try:
             async for chunk in upstream.aiter_bytes(64 * 1024):
                 yield chunk
         finally:
-            try:
-                await upstream.aclose()
-            finally:
-                release_slot()
+            await close_upstream()
 
     return StreamingResponse(
         body(),
         status_code=upstream.status_code,
         headers=headers,
         media_type=headers.get("content-type", "video/mp4"),
-        # a body that never starts must not hold the slot: the task runs on close too
-        background=BackgroundTask(release_slot),
+        # A body that never starts still needs its upstream response closed.
+        background=BackgroundTask(close_upstream),
     )
 
 

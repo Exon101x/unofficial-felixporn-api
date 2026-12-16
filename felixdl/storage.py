@@ -165,9 +165,15 @@ def playlist(owner_hash: str, playlist_id: str) -> dict[str, Any] | None:
         items = db.execute(
             """
             SELECT video_id, slug, title, page_url, thumbnail, added_at
-            FROM playlist_items WHERE playlist_id = ? ORDER BY added_at DESC
+            FROM playlist_items
+            WHERE playlist_id = ? AND EXISTS (
+                SELECT 1 FROM playlists
+                WHERE playlists.id = playlist_items.playlist_id
+                  AND playlists.owner_hash = ?
+            )
+            ORDER BY added_at DESC
             """,
-            (playlist_id,),
+            (playlist_id, owner_hash),
         ).fetchall()
     return {**dict(row), "items": [dict(item) for item in items]}
 

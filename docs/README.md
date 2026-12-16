@@ -10,6 +10,7 @@ running or sharing the service.
 | [API.md](API.md) | endpoints, auth, status codes, response fields | you call the API |
 | [EMBED.md](EMBED.md) | use the resolver directly from another Python project | you do not want to deploy the server |
 | [CLI.md](CLI.md) | commands, flags and examples for the terminal client | you prefer the terminal |
+| [EMBED.md](EMBED.md) | use the resolver and the downloader inside your own Python code | you build your own app on it |
 | [DEPLOY.md](DEPLOY.md) | Docker, systemd, nginx, outbound proxy, sizing | you put it on a server |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | each error message and its fix | something returns an error |
 

@@ -4,9 +4,12 @@ from __future__ import annotations
 import asyncio
 import time
 from collections import OrderedDict
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from .config import settings
+
+if TYPE_CHECKING:  # import cost only, no runtime cycle
+    from .resolver import VideoInfo
 
 
 class TTLCache:
@@ -55,7 +58,9 @@ def cache_ttl(info: "VideoInfo") -> Optional[float]:
     if not expiries:
         return float(settings.resolve_ttl)
     remaining = min(expiries) - time.time()
+    # keep a safety margin so a link never dies mid-stream
     if remaining <= 600:
         return None
+    # never cache past the CDN expiry; FELIX_RESOLVE_TTL above 6h is honoured
     cap = max(float(settings.resolve_ttl), 6 * 3600)
     return min(remaining - 600.0, cap)

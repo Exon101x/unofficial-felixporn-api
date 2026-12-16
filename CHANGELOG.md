@@ -2,6 +2,27 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.2.0
+
+### Added
+
+* `Api`, a small object for using the resolver inside another project. It keeps
+  one HTTP client and one resolve cache, and it adds `stream()` and `download()`
+  to a file, with a byte limit, a progress callback and optional resume.
+* `resolve_sync()` and `download_sync()` for code that does not use async.
+* `docs/EMBED.md` with a script, a FastAPI route, a Flask route and a worker.
+
+### Changed
+
+* `cache_ttl()` is now a shared helper in `cache.py`, used by the new library
+  layer. The server keeps its own copy and behaves as before.
+* Settings, environment variable names, `main.py` and the `server` extra are
+  unchanged. The base install still does not need FastAPI.
+
+### Documentation
+
+* New README section "Use it inside your code" and a link from the docs index.
+
 ## 1.0.2
 
 ### Added
